@@ -133,8 +133,17 @@ final class SmenaUITests: XCTestCase {
         address.typeText("ul. Kievskaya, 10")
         hideKeyboard(app)
         submit.tap()
+        // Безопасная сделка: после создания открывается состав смены с карточкой оплаты.
+        let pay = app.buttons["roster.pay"]
+        XCTAssertTrue(pay.waitForExistence(timeout: 10))
+        snapshot("24-shift-funding")
+        let paid = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: pay)
+        pay.tap()
+        wait(for: [paid], timeout: 10)
+        sleep(1)
+        snapshot("25-shift-funded")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(publish.waitForExistence(timeout: 10))
-        snapshot("24-shift-published")
     }
 
     func testRegistration() {
