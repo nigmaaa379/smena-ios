@@ -1,0 +1,9 @@
+{
+  "data": {
+    "id": "PmSXeUAHlEA-Zka8ktZ0XM1x",
+    "secret": "vAAj1Ml6thNXFdLtG19aeby1aDcrxpj8nraqoLoBxFo",
+    "expires_at": "2027-06-01T09:05:00+03:00",
+    "deep_link": "https://t.me/smena_test_bot?start=login_PmSXeUAHlEA-Zka8ktZ0XM1x",
+    "app_link": "tg://resolve?domain=smena_test_bot&start=login_PmSXeUAHlEA-Zka8ktZ0XM1x"
+  }
+}

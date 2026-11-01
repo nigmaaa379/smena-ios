@@ -1,0 +1,26 @@
+{
+  "data": {
+    "telegram_id": 100,
+    "is_admin": false,
+    "registered": true,
+    "profile": {
+      "role": "worker",
+      "full_name": "Иван Петров",
+      "company_name": null,
+      "display_name": "Иван Петров",
+      "phone": "+79781234567",
+      "region": "Крым",
+      "city": "Симферополь",
+      "inn_masked": "••••••••2259",
+      "birth_date": "2001-03-05",
+      "verified": false,
+      "blocked": false,
+      "strikes": 0,
+      "max_strikes": 3,
+      "notify_new": true,
+      "rating": null,
+      "rating_count": 0,
+      "payout_bank": "Т-Банк"
+    }
+  }
+}

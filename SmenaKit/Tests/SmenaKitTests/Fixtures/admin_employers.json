@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "id": 300,
+      "role": "employer",
+      "full_name": "Анна Смирнова",
+      "company_name": "ИП Новиков",
+      "phone": "+79787654321",
+      "region": "Крым",
+      "city": "Симферополь",
+      "inn": "7707083893",
+      "verified": false,
+      "blocked": false,
+      "strikes": 0,
+      "rating": null,
+      "rating_count": 0
+    }
+  ]
+}
