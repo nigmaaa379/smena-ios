@@ -77,7 +77,7 @@ struct RosterView: View {
                 .fixedSize(horizontal: false, vertical: true)
             LeaderRow("Записались", value: "\(shift.booked) из\(Format.nbsp)\(shift.slots)", systemImage: "person.2")
             LeaderRow("Оплата", value: Format.money(shift.pay), systemImage: "rublesign")
-            LeaderRow(label: "Статус") { ShiftStatusBadge(status: shift.status) }
+            LeaderRow(label: "Статус") { ShiftStatusBadge(shift: shift, now: app.now()) }
             if shift.status == .open, let code = shift.checkinCode {
                 DoubleRule()
                 VStack(alignment: .leading, spacing: 6) {

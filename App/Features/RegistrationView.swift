@@ -71,6 +71,7 @@ struct RegistrationView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .statusBarScrim()
         .background(Theme.ground.ignoresSafeArea())
         .sheet(isPresented: $showConsent) { ConsentSheet(text: model.meta.consentText) }
     }

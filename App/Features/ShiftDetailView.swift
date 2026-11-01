@@ -89,6 +89,12 @@ struct ShiftDetailView: View {
                             .font(.smena(.callout))
                             .foregroundStyle(Theme.onGround)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("shift.unavailable")
+                    }
+                    if case .overlaps = bookability {
+                        Button("Открыть «Мои смены»") { router.selection = .bookings }
+                            .buttonStyle(.smena(.paper))
+                            .accessibilityIdentifier("shift.overlapBookings")
                     }
                 }
             }
