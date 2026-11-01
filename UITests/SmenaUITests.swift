@@ -1,0 +1,171 @@
+import XCTest
+
+/// Сквозные сценарии на демо-данных (без сервера и Telegram) + скриншоты для ревью дизайна.
+final class SmenaUITests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+    }
+
+    private func launch(_ arguments: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-SmenaUITests"] + arguments
+        app.launch()
+        return app
+    }
+
+    private func snapshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func hideKeyboard(_ app: XCUIApplication) {
+        let done = app.toolbars.buttons["Готово"]
+        if done.exists && done.isHittable { done.tap() }
+    }
+
+    func testLoginScreen() {
+        let app = launch(["-SmenaOfflineLogin"])
+        XCTAssertTrue(app.buttons["login.telegram"].waitForExistence(timeout: 15))
+        snapshot("01-login")
+        app.swipeUp()
+        snapshot("02-login-bottom")
+        app.buttons["login.demo"].tap()
+        XCTAssertTrue(app.buttons["Как исполнитель"].waitForExistence(timeout: 5))
+        snapshot("03-login-demo-dialog")
+        app.buttons["Как исполнитель"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Смены"].waitForExistence(timeout: 15))
+    }
+
+    func testWorkerJourney() {
+        let app = launch(["-SmenaDemo", "worker"])
+        let card = app.buttons["feed.shift"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        snapshot("10-feed")
+
+        card.tap()
+        let book = app.buttons["shift.book"]
+        let booked = app.buttons["shift.openBookings"]
+        XCTAssertTrue(book.waitForExistence(timeout: 10) || booked.exists)
+        snapshot("11-shift-detail")
+        app.swipeUp()
+        snapshot("12-shift-detail-map")
+        if book.exists {
+            book.tap()
+            XCTAssertTrue(booked.waitForExistence(timeout: 10))
+            snapshot("13-shift-booked")
+        }
+
+        app.tabBars.buttons["Мои смены"].tap()
+        XCTAssertTrue(app.navigationBars["Мои смены"].waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("14-my-shifts")
+        let cancel = app.buttons["booking.cancel"].firstMatch
+        if cancel.exists {
+            cancel.tap()
+            XCTAssertTrue(app.buttons["Не отменять"].waitForExistence(timeout: 5))
+            snapshot("15-cancel-dialog")
+            app.buttons["Не отменять"].tap()
+        }
+
+        app.tabBars.buttons["Заработок"].tap()
+        XCTAssertTrue(element(app, "earnings.summary").waitForExistence(timeout: 10))
+        snapshot("16-earnings")
+
+        app.tabBars.buttons["Профиль"].tap()
+        XCTAssertTrue(app.buttons["profile.signOut"].waitForExistence(timeout: 10))
+        snapshot("17-profile")
+
+        if app.tabBars.buttons["Админ"].exists {
+            app.tabBars.buttons["Админ"].tap()
+            XCTAssertTrue(app.navigationBars["Админ"].waitForExistence(timeout: 10))
+            sleep(1)
+            snapshot("18-admin")
+        }
+    }
+
+    func testEmployerJourney() {
+        let app = launch(["-SmenaDemo", "employer"])
+        let shift = app.buttons["employer.shift"].firstMatch
+        XCTAssertTrue(shift.waitForExistence(timeout: 15))
+        snapshot("20-employer-shifts")
+
+        shift.tap()
+        XCTAssertTrue(element(app, "roster.code").waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("21-roster")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let publish = app.buttons["employer.publish"]
+        XCTAssertTrue(publish.waitForExistence(timeout: 10))
+        publish.tap()
+        let submit = app.buttons["form.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 10))
+        snapshot("22-new-shift")
+        submit.tap()
+        XCTAssertTrue(element(app, "form.error").waitForExistence(timeout: 5))
+        snapshot("23-new-shift-errors")
+
+        let title = app.textFields["form.title"]
+        title.tap()
+        title.typeText("Gruzchik na sklad")
+        let address = app.textFields["form.address"]
+        address.tap()
+        address.typeText("ul. Kievskaya, 10")
+        hideKeyboard(app)
+        submit.tap()
+        XCTAssertTrue(publish.waitForExistence(timeout: 10))
+        snapshot("24-shift-published")
+    }
+
+    func testRegistration() {
+        let app = launch(["-SmenaDemo", "new"])
+        let submit = app.buttons["registration.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 15))
+        snapshot("30-registration")
+        submit.tap()
+        XCTAssertTrue(element(app, "registration.error").waitForExistence(timeout: 5)
+                      || app.staticTexts["Нужно согласие на обработку персональных данных."].exists)
+        snapshot("31-registration-errors")
+
+        let name = app.textFields["registration.fullName"]
+        name.tap()
+        name.typeText("Ivan Petrov")
+        let phone = app.textFields["registration.phone"]
+        phone.tap()
+        phone.typeText("+79781234567")
+        let inn = app.textFields["registration.inn"]
+        inn.tap()
+        inn.typeText("910212345600")
+        hideKeyboard(app)
+        let consent = app.switches["registration.consent"]
+        if !consent.isHittable { app.swipeUp() }
+        // Переключатель справа в строке: нажимаем именно по нему, а не по подписи.
+        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        snapshot("32-registration-filled")
+        submit.tap()
+        XCTAssertTrue(app.tabBars.buttons["Смены"].waitForExistence(timeout: 15))
+        snapshot("33-registered")
+    }
+
+    func testDarkModeAndLargeText() {
+        let app = launch(["-SmenaDemo", "worker", "-SmenaDark",
+                          "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        let card = app.buttons["feed.shift"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        snapshot("40-feed-dark-large")
+        card.tap()
+        XCTAssertTrue(app.navigationBars["Смена"].waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("41-detail-dark-large")
+        app.tabBars.buttons["Заработок"].tap()
+        sleep(1)
+        snapshot("42-earnings-dark-large")
+    }
+}
