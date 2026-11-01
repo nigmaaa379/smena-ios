@@ -98,6 +98,15 @@ public final class ShiftFormModel {
     public var hourlyPay: Int { hours > 0 ? Int((Double(pay) / hours).rounded()) : 0 }
     public var cityCenter: City? { meta.city(named: city) }
 
+    /// Смену нужно оплатить заранее — исполнители увидят её после оплаты.
+    public var needsPrepayment: Bool { meta.escrowRules.enabled && meta.escrowRules.required }
+
+    /// Сколько внести за смену: оплата × места + комиссия сервиса.
+    public var prepaymentTotal: Int {
+        let amount = pay * slots
+        return amount + Int((Double(amount * meta.escrowRules.feePct) / 100).rounded())
+    }
+
     public func useCityCenter() {
         guard let center = meta.city(named: city) else { return }
         lat = center.lat
@@ -136,17 +145,35 @@ public final class RosterModel {
     public private(set) var errorMessage: String?
     public private(set) var busyId: Int?
     public private(set) var isCancelling = false
+    /// Идёт создание платежа или проверка статуса оплаты.
+    public private(set) var isFunding = false
+    /// Страница оплаты у платёжного партнёра — экран открывает её и сбрасывает.
+    public var paymentURL: URL?
     public var notice: Notice?
 
     private let api: any SmenaAPI
     private let rules: Rules
+    private let escrow: EscrowRules
     private let now: @Sendable () -> Date
 
-    public init(api: any SmenaAPI, shift: Shift, rules: Rules, now: @escaping @Sendable () -> Date = Date.init) {
+    public init(api: any SmenaAPI, shift: Shift, rules: Rules, escrow: EscrowRules = EscrowRules(),
+                now: @escaping @Sendable () -> Date = Date.init) {
         self.api = api
         self.shift = shift
         self.rules = rules
+        self.escrow = escrow
         self.now = now
+    }
+
+    /// Через сколько часов после конца смены оплата уходит исполнителю без подтверждения.
+    public var autoReleaseH: Int { escrow.autoReleaseH }
+
+    public var funding: Funding? { shift.funding }
+
+    /// Оплату можно внести, пока смена открыта и не началась.
+    public var canPay: Bool {
+        guard let funding, [.unfunded, .pending].contains(funding.status) else { return false }
+        return shift.canBeCancelledByOwner(now: now())
     }
 
     public func actions(for entry: RosterEntry) -> RosterActions {
@@ -174,13 +201,87 @@ public final class RosterModel {
 
     public func confirm(_ entry: RosterEntry) async {
         guard let record = await perform(entry, { try await self.api.confirm(bookingId: entry.id) }) else { return }
-        update(entry.id) { $0.status = record.status }
-        notice = Notice("Смена подтверждена — исполнителю начислена оплата.")
+        update(entry.id) { $0.apply(record) }
+        if let escrow = record.escrow {
+            if escrow.status == .paid {
+                notice = Notice("Смена подтверждена — \(Format.money(escrow.amount)) отправлены исполнителю по СБП.")
+            } else if let error = escrow.payoutError {
+                notice = Notice("Смена подтверждена. Выплата задерживается: \(error).", style: .info)
+            } else {
+                notice = Notice("Смена подтверждена — выплата исполнителю в пути.")
+            }
+        } else {
+            notice = Notice("Смена подтверждена — исполнителю начислена оплата.")
+        }
+    }
+
+    /// Спор по записи: оплата замораживается до решения поддержки.
+    @discardableResult
+    public func openDispute(_ entry: RosterEntry, reason: String, comment: String) async -> Bool {
+        guard let opened = await perform(entry, {
+            try await self.api.openDispute(bookingId: entry.id, reason: reason, comment: comment)
+        }) else { return false }
+        update(entry.id) {
+            $0.status = opened.bookingStatus
+            $0.dispute = opened.dispute
+            $0.escrow = opened.escrow ?? $0.escrow
+            $0.canDispute = opened.canDispute
+        }
+        notice = Notice("Спор открыт. Оплата заморожена — поддержка свяжется с вами и исполнителем.", style: .info)
+        return true
+    }
+
+    /// Создаёт оплату смены. Ссылку на страницу оплаты экран откроет в браузере.
+    public func startFunding() async {
+        guard !isFunding else { return }
+        isFunding = true
+        defer { isFunding = false }
+        guard let state = await attempt({ try await api.startFunding(shiftId: shift.id) },
+                                        onError: { notice = .error($0) }) else { return }
+        apply(state)
+        switch state.funding.status {
+        case .pending: paymentURL = state.funding.confirmationUrl.flatMap { URL(string: $0) }
+        case .funded: notice = Notice("Смена оплачена — теперь её видят исполнители.")
+        case .unfunded, .settled: break
+        }
+    }
+
+    /// Проверяет оплату после возврата со страницы оплаты: платёжный партнёр подтверждает платёж с задержкой,
+    /// поэтому статус опрашивается, пока он «ожидает оплаты» (до `attempts` раз).
+    public func refreshFunding(attempts: Int = 10, interval: Duration = .seconds(3)) async {
+        guard !isFunding, funding?.status == .pending else { return }
+        isFunding = true
+        defer { isFunding = false }
+        for index in 0..<attempts {
+            guard let state = await attempt({ try await api.funding(shiftId: shift.id) },
+                                            onError: { notice = .error($0) }) else { return }
+            apply(state)
+            switch state.funding.status {
+            case .pending:
+                if index < attempts - 1 { try? await Task.sleep(for: interval) }
+            case .funded:
+                notice = Notice("Оплата прошла — смена опубликована для исполнителей.")
+                return
+            case .unfunded:
+                notice = Notice("Оплата не прошла или отменена. Попробуйте ещё раз.", style: .error)
+                return
+            case .settled:
+                return
+            }
+        }
+        notice = Notice("Платёж ещё обрабатывается — статус обновится автоматически, когда партнёр его подтвердит.",
+                        style: .info)
+    }
+
+    private func apply(_ state: FundingState) {
+        var updated = state.shift
+        updated.funding = state.funding
+        shift = updated
     }
 
     public func markNoShow(_ entry: RosterEntry) async {
         guard let record = await perform(entry, { try await self.api.markNoShow(bookingId: entry.id) }) else { return }
-        update(entry.id) { $0.status = record.status }
+        update(entry.id) { $0.apply(record) }
         notice = Notice("Невыход отмечен.", style: .info)
     }
 
@@ -220,5 +321,15 @@ public final class RosterModel {
     private func update(_ id: Int, _ change: (inout RosterEntry) -> Void) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         change(&entries[index])
+    }
+}
+
+extension RosterEntry {
+    /// Обновляет запись после действия работодателя: статус, деньги и спор.
+    mutating func apply(_ record: BookingRecord) {
+        status = record.status
+        escrow = record.escrow
+        dispute = record.dispute
+        canDispute = record.canDispute
     }
 }

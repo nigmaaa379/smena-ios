@@ -8,16 +8,24 @@ public struct Meta: Codable, Sendable, Equatable {
     public var consentText: String
     public var timezone: String
     public var botUsername: String
+    /// Безопасная сделка (нет у старых версий сервера).
+    public var escrow: EscrowRules?
+    public var disputeReasons: DisputeReasons?
 
     public init(regions: [Region], categories: [ShiftCategory], rules: Rules, consentText: String,
-                timezone: String, botUsername: String) {
+                timezone: String, botUsername: String, escrow: EscrowRules? = nil, disputeReasons: DisputeReasons? = nil) {
         self.regions = regions
         self.categories = categories
         self.rules = rules
         self.consentText = consentText
         self.timezone = timezone
         self.botUsername = botUsername
+        self.escrow = escrow
+        self.disputeReasons = disputeReasons
     }
+
+    public var escrowRules: EscrowRules { escrow ?? EscrowRules() }
+    public var reasons: DisputeReasons { disputeReasons ?? DisputeReasons() }
 
     public var cities: [City] { regions.flatMap(\.cities) }
 

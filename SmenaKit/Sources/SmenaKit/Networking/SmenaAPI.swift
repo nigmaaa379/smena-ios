@@ -31,6 +31,14 @@ public protocol SmenaAPI: Sendable {
     func myShifts(includePast: Bool) async throws -> [Shift]
     func roster(shiftId: Int) async throws -> [RosterEntry]
 
+    // Безопасная сделка
+    /// Статус предоплаты смены (только владелец).
+    func funding(shiftId: Int) async throws -> FundingState
+    /// Создаёт платёж или возвращает уже созданный — с `confirmationUrl` для оплаты.
+    func startFunding(shiftId: Int) async throws -> FundingState
+    /// Открывает спор по записи: оплата замораживается до решения поддержки.
+    func openDispute(bookingId: Int, reason: String, comment: String) async throws -> DisputeOpened
+
     // Записи
     func book(shiftId: Int) async throws -> Booking
     func myBookings(scope: BookingScope, limit: Int) async throws -> [Booking]
@@ -50,4 +58,7 @@ public protocol SmenaAPI: Sendable {
     func setBlocked(userId: Int64, blocked: Bool) async throws -> AdminUser
     func pendingPayouts() async throws -> PendingPayouts
     func markPayoutPaid(id: Int) async throws -> AdminPayout
+    func adminDisputes(scope: DisputeScope) async throws -> AdminDisputes
+    /// Решает спор: `workerAmount` уходит исполнителю, остаток возвращается работодателю.
+    func resolveDispute(id: Int, workerAmount: Int, comment: String) async throws -> AdminDispute
 }

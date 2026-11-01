@@ -24,14 +24,18 @@ public struct Payout: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var createdAt: Date
     public var paidAt: Date?
     public var shift: PayoutShift
+    /// Почему автоматическая выплата ещё не прошла (например, не указан банк).
+    public var error: String?
 
-    public init(id: Int, amount: Int, status: PayoutStatus, createdAt: Date, paidAt: Date? = nil, shift: PayoutShift) {
+    public init(id: Int, amount: Int, status: PayoutStatus, createdAt: Date, paidAt: Date? = nil, shift: PayoutShift,
+                error: String? = nil) {
         self.id = id
         self.amount = amount
         self.status = status
         self.createdAt = createdAt
         self.paidAt = paidAt
         self.shift = shift
+        self.error = error
     }
 }
 
@@ -44,9 +48,11 @@ public struct Earnings: Codable, Sendable, Equatable {
     public var payoutBank: String?
     public var payoutPhone: String
     public var recent: [Payout]
+    /// Оплата предстоящих смен, которую работодатели уже внесли.
+    public var guaranteed: Int?
 
     public init(pending: Int, paid: Int, month: Int, completed: Int, payoutBank: String?, payoutPhone: String,
-                recent: [Payout]) {
+                recent: [Payout], guaranteed: Int = 0) {
         self.pending = pending
         self.paid = paid
         self.month = month
@@ -54,5 +60,6 @@ public struct Earnings: Codable, Sendable, Equatable {
         self.payoutBank = payoutBank
         self.payoutPhone = payoutPhone
         self.recent = recent
+        self.guaranteed = guaranteed
     }
 }

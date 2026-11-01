@@ -28,10 +28,15 @@ public struct BookingRecord: Codable, Sendable, Equatable, Hashable, Identifiabl
     public var freeCancelUntil: Date
     public var rateUntil: Date
     public var rated: Bool?
+    /// Деньги по записи, если смена оплачена через безопасную сделку.
+    public var escrow: BookingEscrow?
+    public var dispute: Dispute?
+    public var canDispute: Bool?
 
     public init(id: Int, shiftId: Int, status: BookingStatus, createdAt: Date, cancelledAt: Date? = nil,
                 checkinAt: Date? = nil, checkoutAt: Date? = nil, checkinOpensAt: Date, checkinClosesAt: Date,
-                freeCancelUntil: Date, rateUntil: Date, rated: Bool? = nil) {
+                freeCancelUntil: Date, rateUntil: Date, rated: Bool? = nil, escrow: BookingEscrow? = nil,
+                dispute: Dispute? = nil, canDispute: Bool = false) {
         self.id = id
         self.shiftId = shiftId
         self.status = status
@@ -44,7 +49,13 @@ public struct BookingRecord: Codable, Sendable, Equatable, Hashable, Identifiabl
         self.freeCancelUntil = freeCancelUntil
         self.rateUntil = rateUntil
         self.rated = rated
+        self.escrow = escrow
+        self.dispute = dispute
+        self.canDispute = canDispute
     }
+
+    /// Можно открыть спор прямо сейчас.
+    public var isDisputable: Bool { canDispute ?? false }
 }
 
 /// Запись исполнителя вместе со сменой и телефоном работодателя (пока запись активна).
@@ -119,9 +130,13 @@ public struct RosterEntry: Codable, Sendable, Equatable, Hashable, Identifiable 
     public var checkoutAt: Date?
     public var rated: Bool
     public var worker: RosterWorker
+    public var escrow: BookingEscrow?
+    public var dispute: Dispute?
+    public var canDispute: Bool?
 
     public init(id: Int, status: BookingStatus, createdAt: Date, checkinAt: Date? = nil, checkoutAt: Date? = nil,
-                rated: Bool = false, worker: RosterWorker) {
+                rated: Bool = false, worker: RosterWorker, escrow: BookingEscrow? = nil, dispute: Dispute? = nil,
+                canDispute: Bool = false) {
         self.id = id
         self.status = status
         self.createdAt = createdAt
@@ -129,7 +144,12 @@ public struct RosterEntry: Codable, Sendable, Equatable, Hashable, Identifiable 
         self.checkoutAt = checkoutAt
         self.rated = rated
         self.worker = worker
+        self.escrow = escrow
+        self.dispute = dispute
+        self.canDispute = canDispute
     }
+
+    public var isDisputable: Bool { canDispute ?? false }
 }
 
 public struct RatingResult: Codable, Sendable, Equatable {

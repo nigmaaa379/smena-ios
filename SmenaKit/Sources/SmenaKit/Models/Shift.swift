@@ -40,11 +40,16 @@ public struct Shift: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var employer: EmployerSummary?
     /// Код отметки прихода — приходит только владельцу смены.
     public var checkinCode: String?
+    /// «Оплата гарантирована»: работодатель внёс оплату до начала смены (безопасная сделка).
+    public var funded: Bool?
+    /// Статус оплаты — только владельцу смены, если подключена безопасная сделка.
+    public var funding: Funding?
 
     public init(id: Int, title: String, category: String, categoryTitle: String, region: String, city: String,
                 address: String, lat: Double, lon: Double, startsAt: Date, endsAt: Date, pay: Int, slots: Int,
                 booked: Int = 0, description: String = "", status: ShiftStatus = .open,
-                employer: EmployerSummary? = nil, checkinCode: String? = nil) {
+                employer: EmployerSummary? = nil, checkinCode: String? = nil, funded: Bool = false,
+                funding: Funding? = nil) {
         self.id = id
         self.title = title
         self.category = category
@@ -65,7 +70,12 @@ public struct Shift: Codable, Sendable, Equatable, Hashable, Identifiable {
         self.status = status
         self.employer = employer
         self.checkinCode = checkinCode
+        self.funded = funded
+        self.funding = funding
     }
+
+    /// Оплата внесена заранее — исполнитель видит «Оплата гарантирована».
+    public var isFunded: Bool { funded ?? false }
 
     /// Оплата за час — для сравнения смен разной длины.
     public var hourlyPay: Int { hours > 0 ? Int((Double(pay) / hours).rounded()) : pay }

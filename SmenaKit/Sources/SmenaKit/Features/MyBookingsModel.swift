@@ -89,6 +89,22 @@ public final class MyBookingsModel {
         notice = Notice("Спасибо за оценку!")
     }
 
+    /// Спор по смене: оплата замораживается до решения поддержки.
+    @discardableResult
+    public func openDispute(_ booking: Booking, reason: String, comment: String) async -> Bool {
+        guard let opened = await perform(booking, {
+            try await self.api.openDispute(bookingId: booking.id, reason: reason, comment: comment)
+        }) else { return false }
+        var updated = booking
+        updated.record.status = opened.bookingStatus
+        updated.record.dispute = opened.dispute
+        updated.record.escrow = opened.escrow ?? booking.record.escrow
+        updated.record.canDispute = opened.canDispute
+        apply(updated)
+        notice = Notice("Спор открыт. Оплата заморожена — поддержка разберётся и сообщит решение в Telegram.", style: .info)
+        return true
+    }
+
     private func perform<T: Sendable>(_ booking: Booking, _ operation: () async throws -> T) async -> T? {
         guard busyId == nil else { return nil }
         busyId = booking.id

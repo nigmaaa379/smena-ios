@@ -42,6 +42,7 @@ struct ListMeta: Decodable {
     let offset: Int?
     let count: Int?
     let total: Int?
+    let open: Int?
 }
 
 struct ListEnvelope<Item: Decodable>: Decodable {
