@@ -152,7 +152,7 @@ public enum Bookability: Sendable, Equatable {
         case .closed: "Запись на эту смену закрыта."
         case .cancelled: "Смена отменена работодателем."
         case .notWorker: "Записываться на смены могут исполнители."
-        case .overlaps(let title): "Пересекается с вашей сменой «\(title)». Чтобы записаться, отмените её в «Мои смены»."
+        case .overlaps(let title): "Пересекается с вашей сменой «\(title)»."
         }
     }
 }

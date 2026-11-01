@@ -23,7 +23,7 @@ enum Theme {
     static let onGroundDim = Color(uiColor: Palette.onGround).opacity(0.82)
     static let pink = Color(uiColor: Palette.pink)
     static let pinkSoft = Color(hex: 0xFFB3CC)
-    /// Текст на розовом маркере — всегда тёмный (контраст 6,5:1).
+    /// Текст на розовом маркере — всегда тёмный (контраст 5,7:1).
     static let markerInk = Color(hex: 0x17181C)
     static let housing = Color(uiColor: Palette.housing)
     static let housingHi = Color(hex: 0x383B43)

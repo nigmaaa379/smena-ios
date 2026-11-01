@@ -77,6 +77,8 @@ xcodebuild test -project Smena.xcodeproj -scheme Smena \
 CI (GitHub Actions, macOS) на каждый push в `develop` и `main`: тесты пакета, сборка, UI-тесты на симуляторе,
 скриншоты и отчёт об ошибках — в ветку `ci-screenshots`.
 
+Ревью проекта (безопасность, код, API, доступность, контраст) — [docs/REVIEW.md](docs/REVIEW.md).
+
 ## Доступность и приватность
 
 - Dynamic Type во всех текстах, VoiceOver-подписи, зоны нажатия от 44 pt, учёт «Уменьшения движения», тёмная тема.

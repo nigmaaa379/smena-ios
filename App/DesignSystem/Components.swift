@@ -10,6 +10,11 @@ struct GroundBackground: ViewModifier {
             .toolbarBackground(Theme.ground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+            // Таб-бар — всегда тёмный «корпус кассы», даже когда содержимое не доходит до него
+            // (иначе iOS переключает его на светлый материал края прокрутки).
+            .toolbarBackground(Theme.housing, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
+            .toolbarColorScheme(.dark, for: .tabBar)
     }
 }
 
