@@ -45,14 +45,26 @@ final class SmenaUITests: XCTestCase {
 
     func testWorkerJourney() {
         let app = launch(["-SmenaDemo", "worker"])
-        let card = app.buttons["feed.shift"].firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        let cards = app.buttons.matching(identifier: "feed.shift")
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 15))
         snapshot("10-feed")
 
-        card.tap()
+        // Ближайшая смена в демо может пересекаться с уже записанной — карточка показывает это заранее.
         let book = app.buttons["shift.book"]
         let booked = app.buttons["shift.openBookings"]
-        XCTAssertTrue(book.waitForExistence(timeout: 10) || booked.exists)
+        var opened = false
+        for index in 0..<3 where cards.count > index {
+            cards.element(boundBy: index).tap()
+            XCTAssertTrue(app.navigationBars["Смена"].waitForExistence(timeout: 10))
+            sleep(1)  // карточка догружает подробности и свои записи
+            if book.exists || booked.exists {
+                opened = true
+                break
+            }
+            snapshot("11-shift-unavailable-\(index)")
+            app.navigationBars["Смена"].buttons.element(boundBy: 0).tap()
+        }
+        XCTAssertTrue(opened, "нет смены, доступной для записи")
         snapshot("11-shift-detail")
         app.swipeUp()
         snapshot("12-shift-detail-map")

@@ -242,6 +242,10 @@ struct WorkerFeatureTests {
                                       now: clock.closure)
         #expect(await detail.book() == nil)
         #expect(detail.notice?.text.contains("Пересекается") == true)
+        // После загрузки карточка заранее показывает пересечение и не отправляет запрос.
+        await detail.load()
+        #expect(detail.bookability == .overlaps(soon.shift.title))
+        #expect(detail.bookability?.message?.contains(soon.shift.title) == true)
     }
 
     @Test func checkInByLocationAndCheckOut() async throws {

@@ -193,6 +193,22 @@ struct BookingRulesTests {
         #expect(Bookability(shift: shift, myBooking: cancelled, role: .worker, rules: rules, now: Make.now) == .available)
     }
 
+    @Test func overlapWithOwnBookings() {
+        let rules = Rules()
+        let shift = Make.shift(id: 1, startsAt: msk(2025, 7, 15, 8), hours: 12)
+        let evening = Make.booking(shift: Make.shift(id: 2, startsAt: msk(2025, 7, 15, 19), hours: 4))
+        let nextDay = Make.booking(shift: Make.shift(id: 3, startsAt: msk(2025, 7, 15, 20), hours: 4))
+        let cancelled = Make.booking(shift: Make.shift(id: 4, startsAt: msk(2025, 7, 15, 9), hours: 4), status: .cancelled)
+        let same = Make.booking(shift: shift)
+        #expect(Bookability.conflict(for: shift, among: [nextDay, cancelled, same]) == nil)
+        let conflict = Bookability.conflict(for: shift, among: [nextDay, evening])
+        #expect(conflict?.id == 2)
+        #expect(Bookability(shift: shift, myBooking: nil, role: .worker, rules: rules, now: Make.now, conflict: conflict)
+            == .overlaps(evening.shift.title))
+        #expect(Bookability(shift: shift, myBooking: nil, role: .employer, rules: rules, now: Make.now, conflict: conflict)
+            == .notWorker)
+    }
+
     @Test func statusPresentation() {
         #expect(BookingStatus.lateCancel.tone == .negative && BookingStatus.completed.tone == .positive)
         #expect(BookingStatus.allCases.allSatisfy { !$0.title.isEmpty && !$0.rosterTitle.isEmpty })
