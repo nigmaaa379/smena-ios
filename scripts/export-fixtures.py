@@ -11,7 +11,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 BOT = Path(os.environ.get("SMENA_BOT_DIR", "../smena-bot")).resolve()
-OUT = Path(__file__).resolve().parents[1] / "Tests" / "SmenaKitTests" / "Fixtures"
+KIT = Path(__file__).resolve().parents[1] / "SmenaKit"
+OUT = KIT / "Tests" / "SmenaKitTests" / "Fixtures"
+DEMO_META = KIT / "Sources" / "SmenaKit" / "Demo" / "DemoMeta.swift"
 sys.path.insert(0, str(BOT))
 
 from smena_bot.clock import FixedClock  # noqa: E402
@@ -89,6 +91,18 @@ async def main() -> None:
     for name, payload in out.items():
         (OUT / f"{name}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{len(out)} fixtures -> {OUT}")
+    write_demo_meta(out["meta"]["data"])
+
+
+def write_demo_meta(meta: dict) -> None:
+    """Справочники демо-режима — та же копия ответа /meta, что и в фикстурах."""
+    source = DEMO_META.read_text(encoding="utf-8")
+    head, rest = source.split('static let json = #"""\n', 1)
+    _, tail = rest.split('\n"""#', 1)
+    meta = dict(meta, bot_username="nasmenu_bot")
+    body = json.dumps(meta, ensure_ascii=False, indent=2)
+    DEMO_META.write_text(head + 'static let json = #"""\n' + body + '\n"""#' + tail, encoding="utf-8")
+    print(f"demo meta -> {DEMO_META}")
 
 
 if __name__ == "__main__":

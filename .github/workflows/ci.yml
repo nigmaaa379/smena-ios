@@ -1,7 +1,92 @@
-name: ci
-on: [workflow_dispatch]
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  noop:
-    runs-on: ubuntu-latest
+  ios:
+    name: SmenaKit + сборка + UI-тесты
+    runs-on: macos-15
+    timeout-minutes: 50
     steps:
-      - run: echo ok
+      - uses: actions/checkout@v4
+
+      - name: Версии
+        run: xcodebuild -version && swift --version
+
+      - name: SmenaKit — модульные тесты
+        id: kit
+        continue-on-error: true
+        run: |
+          mkdir -p build/report
+          set +e
+          (cd SmenaKit && swift test) > build/report/swift-test.log 2>&1
+          status=$?
+          grep -E "✘|error:|recorded an issue|Test run with" build/report/swift-test.log | tail -60
+          exit $status
+
+      - name: Проект Xcode (XcodeGen)
+        run: scripts/bootstrap.sh
+
+      - name: Симулятор
+        id: sim
+        run: |
+          udid=$(python3 scripts/ci/pick-simulator.py)
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid" || true
+
+      - name: Сборка и UI-тесты
+        id: ui
+        continue-on-error: true
+        run: |
+          set +e
+          xcodebuild test -project Smena.xcodeproj -scheme Smena \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath build/UITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO > build/xcodebuild.log 2>&1
+          status=$?
+          grep -E "error:|\*\* (BUILD|TEST)|Test Case .* (failed|passed)" build/xcodebuild.log | head -200
+          exit $status
+
+      - name: Отчёт и скриншоты
+        if: always()
+        run: python3 scripts/ci/report.py
+
+      - name: Публикация в ветку ci-screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd build/publish
+          git init -q -b ci-screenshots
+          git config user.name "smena-ci"
+          git config user.email "smena-ci@users.noreply.github.com"
+          git add -A
+          git commit -qm "CI ${GITHUB_SHA::7}: kit=${{ steps.kit.outcome }} ui=${{ steps.ui.outcome }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-tests-${{ github.sha }}
+          path: |
+            build/UITests.xcresult
+            build/xcodebuild.log
+            build/report
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Итог
+        if: steps.kit.outcome == 'failure' || steps.ui.outcome == 'failure'
+        run: |
+          echo "kit=${{ steps.kit.outcome }} ui=${{ steps.ui.outcome }}"
+          exit 1
