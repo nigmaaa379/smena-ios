@@ -1,0 +1,29 @@
+{
+  "data": {
+    "id": 1,
+    "title": "Сборщик заказов",
+    "category": "warehouse",
+    "category_title": "Склад и сборка заказов",
+    "region": "Крым",
+    "city": "Симферополь",
+    "address": "ул. Киевская, 1",
+    "lat": 44.952,
+    "lon": 34.102,
+    "starts_at": "2027-06-02T09:00:00+03:00",
+    "ends_at": "2027-06-02T17:00:00+03:00",
+    "hours": 8.0,
+    "pay": 3000,
+    "slots": 3,
+    "booked": 1,
+    "free_slots": 2,
+    "description": "",
+    "status": "open",
+    "employer": {
+      "name": "ООО Ромашка",
+      "rating": null,
+      "rating_count": 0
+    },
+    "checkin_code": "1095",
+    "my_booking": null
+  }
+}

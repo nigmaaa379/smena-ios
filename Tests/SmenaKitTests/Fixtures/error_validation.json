@@ -1,0 +1,32 @@
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Проверьте поля формы.",
+    "details": [
+      {
+        "field": "consent",
+        "message": "Нужно согласие на обработку персональных данных."
+      },
+      {
+        "field": "phone",
+        "message": "Обязательное поле."
+      },
+      {
+        "field": "city",
+        "message": "Обязательное поле."
+      },
+      {
+        "field": "inn",
+        "message": "Обязательное поле."
+      },
+      {
+        "field": "full_name",
+        "message": "Обязательное поле."
+      },
+      {
+        "field": "birth_date",
+        "message": "Обязательное поле."
+      }
+    ]
+  }
+}
