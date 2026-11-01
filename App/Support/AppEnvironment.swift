@@ -1,0 +1,69 @@
+import Foundation
+import SmenaKit
+
+/// Сборка зависимостей приложения: адрес сервера, хранилище токена, демо-режим для UI-тестов.
+enum AppEnvironment {
+    private static let serverKey = "smena.serverURL"
+
+    /// Адрес из настроек приложения или из Info.plist (`SMENA_API_BASE_URL` в xcconfig).
+    static var serverURL: URL {
+        if let saved = UserDefaults.standard.string(forKey: serverKey), let url = URL(string: saved) {
+            return url
+        }
+        if let bundled = Bundle.main.object(forInfoDictionaryKey: "SmenaAPIBaseURL") as? String,
+           case .success(let url) = ServerAddress.parse(bundled) {
+            return url
+        }
+        return URL(string: "http://localhost:8080")!
+    }
+
+    static var hasCustomServer: Bool { UserDefaults.standard.string(forKey: serverKey) != nil }
+
+    static func saveServer(_ url: URL?) {
+        if let url {
+            UserDefaults.standard.set(url.absoluteString, forKey: serverKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: serverKey)
+        }
+    }
+
+    /// `-SmenaDemo worker|employer|new` — запуск сразу в демо-режиме (UI-тесты и скриншоты).
+    static var launchDemo: (enabled: Bool, role: Role?) {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-SmenaDemo"), index + 1 < arguments.count else { return (false, nil) }
+        return (true, Role(rawValue: arguments[index + 1]))
+    }
+
+    static var isUITesting: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaUITests") }
+
+    /// `-SmenaOfflineLogin` — экран входа без сервера (демо-API без сессии), для скриншотов.
+    static var isOfflineLogin: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaOfflineLogin") }
+
+    /// Сигнал «сессия истекла» от клиента API к `AppModel` (общий для всех серверов).
+    @MainActor static let relay = SessionRelay()
+
+    @MainActor
+    static func makeAppModel() -> AppModel {
+        let latency: Duration = isUITesting ? .zero : .milliseconds(350)
+        let live: any SmenaAPI = isOfflineLogin ? DemoAPI(latency: latency) : makeClient(serverURL)
+        return AppModel(api: live, relay: relay) { role in
+            DemoAPI(registeredAs: role, latency: latency)
+        }
+    }
+
+    /// Клиент API: токен в Keychain отдельно для каждого сервера.
+    @MainActor
+    static func makeClient(_ url: URL) -> SmenaClient {
+        let sessionRelay = Self.relay
+        return SmenaClient(baseURL: url,
+                           tokens: KeychainTokenStore(service: "ru.nasmenu.app.session.\(url.host ?? "local")"),
+                           onUnauthorized: { await sessionRelay.fire() })
+    }
+
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+}
