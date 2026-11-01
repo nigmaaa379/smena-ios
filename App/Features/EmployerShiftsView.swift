@@ -122,12 +122,12 @@ struct EmployerShiftCard: View {
                         .foregroundStyle(Theme.inkSoft)
                 }
                 Spacer(minLength: 0)
-                ShiftStatusBadge(status: shift.status)
+                ShiftStatusBadge(shift: shift, now: now)
             }
             DashedDivider()
             LeaderRow("Записались", value: "\(shift.booked) из\(Format.nbsp)\(shift.slots)", systemImage: "person.2")
             LeaderRow("Оплата", value: Format.money(shift.pay), systemImage: "rublesign")
-            if showsCode, shift.status == .open, let code = shift.checkinCode {
+            if showsCode, shift.status == .open, shift.endsAt > now, let code = shift.checkinCode {
                 LeaderRow(label: "Код прихода", systemImage: "number") {
                     Text(code).marked()
                 }
@@ -139,10 +139,13 @@ struct EmployerShiftCard: View {
 }
 
 struct ShiftStatusBadge: View {
-    let status: ShiftStatus
+    let shift: Shift
+    let now: Date
 
     var body: some View {
-        switch status {
+        switch shift.status {
+        case .open where now >= shift.endsAt: StatusBadge(title: "Прошла", tone: .neutral)
+        case .open where now >= shift.startsAt: StatusBadge(title: "Идёт", tone: .positive)
         case .open: StatusBadge(title: "Открыта", tone: .positive)
         case .cancelled: StatusBadge(title: "Отменена", tone: .neutral)
         case .closed: StatusBadge(title: "Закрыта", tone: .neutral)

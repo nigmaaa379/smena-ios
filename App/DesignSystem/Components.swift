@@ -15,6 +15,16 @@ struct GroundBackground: ViewModifier {
 
 extension View {
     func groundBackground() -> some View { modifier(GroundBackground()) }
+
+    /// Синяя полоса под статус-баром: на экранах без навигационной панели прокручиваемый текст
+    /// не заезжает под часы и индикаторы.
+    func statusBarScrim() -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .background(Theme.ground, ignoresSafeAreaEdges: .top)
+        }
+    }
 }
 
 /// Заголовок раздела в стиле лендинга: КРУПНЫЙ КАПС ═══════

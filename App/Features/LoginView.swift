@@ -30,6 +30,7 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .statusBarScrim()
         .background(Theme.ground.ignoresSafeArea())
         .demoRolePicker(isPresented: $showDemo)
         .sheet(isPresented: $showServer) { ServerSettingsSheet() }

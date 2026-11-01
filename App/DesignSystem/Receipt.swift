@@ -168,6 +168,7 @@ struct LeaderRow<Trailing: View>: View {
                 .foregroundStyle(Theme.ink)
         }
         .fixedSize(horizontal: false, vertical: true)
+        .layoutPriority(1)
     }
 }
 
@@ -215,6 +216,7 @@ struct TickRow: View {
                 .font(.smena(.callout))
                 .foregroundStyle(done ? Theme.ink : Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
             Line()
                 .stroke(Theme.rule, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
                 .frame(minWidth: 12, maxHeight: 2)
