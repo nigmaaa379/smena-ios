@@ -93,6 +93,15 @@ public final class SmenaClient: SmenaAPI {
 
     public func roster(shiftId: Int) async throws -> [RosterEntry] { try await send(.get, "/shifts/\(shiftId)/bookings") }
 
+    // MARK: Безопасная сделка
+
+    public func funding(shiftId: Int) async throws -> FundingState { try await send(.get, "/shifts/\(shiftId)/funding") }
+    public func startFunding(shiftId: Int) async throws -> FundingState { try await send(.post, "/shifts/\(shiftId)/funding") }
+
+    public func openDispute(bookingId: Int, reason: String, comment: String) async throws -> DisputeOpened {
+        try await send(.post, "/bookings/\(bookingId)/dispute", body: ["reason": reason, "comment": comment])
+    }
+
     // MARK: Записи
 
     public func book(shiftId: Int) async throws -> Booking { try await send(.post, "/shifts/\(shiftId)/bookings") }
@@ -148,6 +157,22 @@ public final class SmenaClient: SmenaAPI {
     }
 
     public func markPayoutPaid(id: Int) async throws -> AdminPayout { try await send(.post, "/admin/payouts/\(id)/mark-paid") }
+
+    public func adminDisputes(scope: DisputeScope) async throws -> AdminDisputes {
+        let response = try await raw(.get, "/admin/disputes", query: [URLQueryItem(name: "status", value: scope.rawValue)])
+        let envelope: ListEnvelope<AdminDispute> = try decodeEnvelope(response)
+        let open = envelope.meta?.open ?? envelope.data.filter { $0.dispute.status == .open }.count
+        return AdminDisputes(items: envelope.data, open: open)
+    }
+
+    public func resolveDispute(id: Int, workerAmount: Int, comment: String) async throws -> AdminDispute {
+        try await send(.post, "/admin/disputes/\(id)/resolve", body: DisputeResolve(workerAmount: workerAmount, comment: comment))
+    }
+
+    private struct DisputeResolve: Encodable {
+        let workerAmount: Int
+        let comment: String
+    }
 
     // MARK: Транспорт
 
