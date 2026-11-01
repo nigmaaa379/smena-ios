@@ -9,6 +9,8 @@ public final class ShiftDetailModel {
     public private(set) var isBooking = false
     public private(set) var errorMessage: String?
     public var notice: Notice?
+    /// Активные записи исполнителя — чтобы заранее показать пересечение по времени.
+    private var activeBookings: [Booking] = []
 
     public let shiftId: Int
     private let api: any SmenaAPI
@@ -30,15 +32,23 @@ public final class ShiftDetailModel {
 
     public var bookability: Bookability? {
         guard let detail else { return nil }
-        return Bookability(shift: detail.shift, myBooking: detail.myBooking, role: role, rules: rules, now: now())
+        return Bookability(shift: detail.shift, myBooking: detail.myBooking, role: role, rules: rules, now: now(),
+                           conflict: Bookability.conflict(for: detail.shift, among: activeBookings))
     }
 
     public func load() async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
+        let api = api
+        let isWorker = role == .worker
+        // Свои записи нужны только исполнителю; если запрос не удался, пересечение всё равно проверит сервер.
+        async let mine: [Booking]? = isWorker ? try? await api.myBookings(scope: .active, limit: 50) : nil
         if let loaded = await attempt({ try await api.shift(id: shiftId) }, onError: { errorMessage = $0.userMessage }) {
             detail = loaded
+        }
+        if let mine = await mine {
+            activeBookings = mine
         }
     }
 

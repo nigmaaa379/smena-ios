@@ -198,8 +198,9 @@ public actor DemoAPI: SmenaAPI {
         if let message = issues.values.sorted().first {
             throw Self.error(422, "rule_violation", message)
         }
-        let category = meta.category(clean.category)!
-        let region = meta.region(ofCity: clean.city)!
+        guard let category = meta.category(clean.category), let region = meta.region(ofCity: clean.city) else {
+            throw Self.error(422, "rule_violation", "Выберите категорию и город.")
+        }
         let id = store.makeId()
         let shift = Shift(id: id, title: clean.title, category: category.code, categoryTitle: category.title,
                           region: region.name, city: clean.city, address: clean.address, lat: clean.lat, lon: clean.lon,

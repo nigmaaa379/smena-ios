@@ -115,8 +115,10 @@ public enum Bookability: Sendable, Equatable {
     case closed
     case cancelled
     case notWorker
+    /// Пересекается по времени с другой активной записью исполнителя (название той смены).
+    case overlaps(String)
 
-    public init(shift: Shift, myBooking: BookingRecord?, role: Role?, rules: Rules, now: Date) {
+    public init(shift: Shift, myBooking: BookingRecord?, role: Role?, rules: Rules, now: Date, conflict: Shift? = nil) {
         if let myBooking, myBooking.status.isActive || myBooking.status == .completed {
             self = .alreadyBooked(myBooking)
         } else if shift.status == .cancelled {
@@ -128,9 +130,19 @@ public enum Bookability: Sendable, Equatable {
             self = .full
         } else if role != .worker {
             self = .notWorker
+        } else if let conflict {
+            self = .overlaps(conflict.title)
         } else {
             self = .available
         }
+    }
+
+    /// Смена из активных записей исполнителя, которая пересекается по времени с `shift` (сервер такую запись отклонит).
+    public static func conflict(for shift: Shift, among bookings: [Booking]) -> Shift? {
+        bookings.first { booking in
+            booking.shift.id != shift.id && booking.record.status.isActive
+                && booking.shift.startsAt < shift.endsAt && shift.startsAt < booking.shift.endsAt
+        }?.shift
     }
 
     public var message: String? {
@@ -140,6 +152,7 @@ public enum Bookability: Sendable, Equatable {
         case .closed: "Запись на эту смену закрыта."
         case .cancelled: "Смена отменена работодателем."
         case .notWorker: "Записываться на смены могут исполнители."
+        case .overlaps(let title): "Пересекается с вашей сменой «\(title)». Чтобы записаться, отмените её в «Мои смены»."
         }
     }
 }
