@@ -52,6 +52,11 @@ public final class EarningsModel {
         onProfileChange(me)
         bankDraft = me.profile?.payoutBank ?? ""
         earnings?.payoutBank = me.profile?.payoutBank
+        // Задержанные выплаты по оплаченным сменам уходят, как только указан банк.
+        if !value.isEmpty, earnings?.recent.contains(where: { $0.error != nil }) == true,
+           let fresh = await attempt({ try await api.earnings() }, onError: { _ in }) {
+            earnings = fresh
+        }
         notice = Notice(value.isEmpty ? "Банк для выплат удалён." : "Банк для выплат сохранён.")
         return true
     }

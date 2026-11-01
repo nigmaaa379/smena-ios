@@ -96,9 +96,12 @@ public struct RosterActions: Sendable, Equatable {
     public var canRate: Bool
     /// Когда станет доступна отметка невыхода (если ещё рано).
     public var noShowAvailableAt: Date?
+    /// Спор по смене: деньги замораживаются до решения поддержки.
+    public var canDispute: Bool
 
     public init(entry: RosterEntry, shift: Shift, rules: Rules, now: Date) {
-        canConfirm = [.checkedIn, .checkedOut].contains(entry.status)
+        canConfirm = [.checkedIn, .checkedOut].contains(entry.status) && entry.dispute?.status != .open
+        canDispute = entry.isDisputable
         let windowCloses = shift.startsAt.addingTimeInterval(TimeInterval(rules.checkinAfterMin * 60))
         canMarkNoShow = entry.status == .booked && now > windowCloses
         noShowAvailableAt = entry.status == .booked && now <= windowCloses ? windowCloses : nil

@@ -5,6 +5,8 @@ struct DemoShift {
     var ownerId: Int64
     /// Места, занятые другими исполнителями (не моделируются поштучно).
     var extraBooked = 0
+    /// Когда работодатель внёс оплату смены (безопасная сделка).
+    var paidAt: Date?
 }
 
 struct DemoBooking {
@@ -23,6 +25,7 @@ struct DemoPerson {
 struct DemoPayout {
     var payout: Payout
     var workerId: Int64
+    var bookingId: Int? = nil
 }
 
 /// Состояние демо-сервера (значимый тип: удобно наполнять в инициализаторе актора).
@@ -34,7 +37,10 @@ struct DemoStore {
     var bookings: [Int: DemoBooking] = [:]
     var payouts: [Int: DemoPayout] = [:]
     var people: [Int64: DemoPerson] = [:]
+    var disputes: [Int: Dispute] = [:]
     private var nextId = 100
+
+    static let noBank = "Исполнитель не указал банк для выплаты по СБП"
 
     init(meta: Meta, userId: Int64) {
         self.meta = meta
@@ -154,6 +160,7 @@ struct DemoStore {
             }
         }
 
+        seedDispute(now: now, today: today)
         for (worker, amount, daysAgo, paid) in [(Int64(70), 2800, 2, false), (73, 2200, 1, false), (71, 2600, 10, true)] {
             let id = makeId()
             let created = now.addingTimeInterval(TimeInterval(-daysAgo * 86_400))
@@ -163,6 +170,26 @@ struct DemoStore {
                 shift: PayoutShift(id: 0, title: "Сборщик заказов на склад", startsAt: created.addingTimeInterval(-43_200))),
                 workerId: worker)
         }
+    }
+
+    /// Спор для раздела администратора: работодатель не подтверждает отработанную смену.
+    private mutating func seedDispute(now: Date, today: Date) {
+        guard let city = meta.cities.first else { return }
+        let template = Self.templates[1]
+        let start = MoscowTime.calendar.date(byAdding: DateComponents(day: -1, hour: 10), to: today)!
+        var shift = makeShift(template, city: city, start: start, lat: city.lat + 0.01, lon: city.lon + 0.01)
+        shift.status = .closed
+        shifts[shift.id] = DemoShift(shift: shift, ownerId: template.employer, paidAt: start.addingTimeInterval(-2 * 86_400))
+        var record = makeRecord(shift: shift, status: .checkedOut, createdAt: start.addingTimeInterval(-86_400))
+        record.checkinAt = start.addingTimeInterval(-420)
+        record.checkoutAt = shift.endsAt
+        bookings[record.id] = DemoBooking(record: record, workerId: 73)
+        let id = makeId()
+        disputes[id] = Dispute(
+            id: id, bookingId: record.id, openedBy: .worker, reason: "not_confirmed",
+            reasonTitle: "Работодатель не подтверждает смену",
+            comment: "Отработала всю смену, ушла в 18:00 с разрешения администратора, но смену не подтверждают и не отвечают на звонки.",
+            createdAt: max(shift.endsAt, now.addingTimeInterval(-3 * 3600)))
     }
 
     private mutating func makeShift(_ template: Template, city: City, start: Date, lat: Double, lon: Double,
@@ -178,7 +205,7 @@ struct DemoStore {
                      endsAt: start.addingTimeInterval(template.hours * 3600), pay: template.pay, slots: template.slots,
                      description: template.description,
                      employer: EmployerSummary(name: employer.name, rating: employer.rating, ratingCount: employer.count),
-                     checkinCode: String(format: "%04d", 1000 + (id * 37) % 9000))
+                     checkinCode: String(format: "%04d", 1000 + (id * 37) % 9000), funded: true)
     }
 
     /// Регистрация исполнителя + его история: смена скоро (окно отметки открыто), завершённые смены, выплаты.
@@ -219,7 +246,8 @@ struct DemoStore {
                 payouts[id] = DemoPayout(payout: Payout(
                     id: id, amount: shift.pay, status: payout, createdAt: shift.endsAt,
                     paidAt: payout == .paid ? shift.endsAt.addingTimeInterval(86_400) : nil,
-                    shift: PayoutShift(id: shift.id, title: shift.title, startsAt: shift.startsAt)), workerId: userId)
+                    shift: PayoutShift(id: shift.id, title: shift.title, startsAt: shift.startsAt),
+                    error: payout == .pending ? Self.noBank : nil), workerId: userId, bookingId: record.id)
             }
         }
     }
@@ -254,6 +282,14 @@ struct DemoStore {
                 if [.checkedIn, .checkedOut, .completed].contains(status) { record.checkinAt = start.addingTimeInterval(-300) }
                 if [.checkedOut, .completed].contains(status) { record.checkoutAt = min(now, shift.endsAt) }
                 bookings[record.id] = DemoBooking(record: record, workerId: worker, ratedByEmployer: rated)
+                if status == .completed {
+                    let id = makeId()
+                    payouts[id] = DemoPayout(payout: Payout(
+                        id: id, amount: shift.pay, status: .paid, createdAt: shift.endsAt,
+                        paidAt: shift.endsAt.addingTimeInterval(600),
+                        shift: PayoutShift(id: shift.id, title: shift.title, startsAt: shift.startsAt)),
+                        workerId: worker, bookingId: record.id)
+                }
             }
         }
     }
@@ -328,6 +364,9 @@ extension DemoAPI {
     func recordWithRating(_ stored: DemoBooking, forEmployer: Bool) -> BookingRecord {
         var record = stored.record
         record.rated = forEmployer ? stored.ratedByEmployer : stored.ratedByWorker
+        record.escrow = escrow(of: stored)
+        record.dispute = dispute(forBooking: stored.record.id)
+        record.canDispute = canDispute(stored, party: forEmployer ? .employer : .worker)
         return record
     }
 

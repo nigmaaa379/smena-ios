@@ -7,6 +7,8 @@ public final class AdminModel {
     public private(set) var stats: AdminStats?
     public private(set) var employers: [AdminUser] = []
     public private(set) var payouts = PendingPayouts(items: [], count: 0, total: 0)
+    /// Открытые споры: деньги по записи заморожены до решения.
+    public private(set) var disputes: [AdminDispute] = []
     public private(set) var isLoading = false
     public private(set) var errorMessage: String?
     public private(set) var busyIds: Set<String> = []
@@ -27,12 +29,27 @@ public final class AdminModel {
             async let stats = api.adminStats()
             async let employers = api.pendingEmployers()
             async let payouts = api.pendingPayouts()
-            return try await (stats, employers, payouts)
+            async let disputes = api.adminDisputes(scope: .open)
+            return try await (stats, employers, payouts, disputes)
         }, onError: { errorMessage = $0.userMessage })
-        guard let (stats, employers, payouts) = loaded else { return }
+        guard let (stats, employers, payouts, disputes) = loaded else { return }
         self.stats = stats
         self.employers = employers
         self.payouts = payouts
+        self.disputes = disputes.items
+    }
+
+    /// Решение спора: сколько из оплаты смены получает исполнитель, остальное вернётся работодателю.
+    @discardableResult
+    public func resolve(_ dispute: AdminDispute, workerAmount: Int, comment: String) async -> Bool {
+        guard let resolved = await perform("dispute-\(dispute.id)", {
+            try await self.api.resolveDispute(id: dispute.id, workerAmount: workerAmount, comment: comment)
+        }) else { return false }
+        disputes.removeAll { $0.id == dispute.id }
+        notice = Notice(resolved.dispute.summary(pay: resolved.shift.pay) + ".")
+        await refreshStats()
+        if let fresh = try? await api.pendingPayouts() { payouts = fresh }
+        return true
     }
 
     public func verify(_ user: AdminUser) async {
