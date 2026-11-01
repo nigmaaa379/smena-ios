@@ -74,7 +74,8 @@ final class SmenaUITests: XCTestCase {
             snapshot("13-shift-booked")
         }
 
-        app.tabBars.buttons["Мои смены"].tap()
+        // На карточке смены таб-бара нет — в «Мои смены» ведёт кнопка у записи.
+        booked.tap()
         XCTAssertTrue(app.navigationBars["Мои смены"].waitForExistence(timeout: 10))
         sleep(1)
         snapshot("14-my-shifts")
@@ -176,6 +177,8 @@ final class SmenaUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Смена"].waitForExistence(timeout: 10))
         sleep(1)
         snapshot("41-detail-dark-large")
+        app.navigationBars["Смена"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.tabBars.buttons["Заработок"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Заработок"].tap()
         sleep(1)
         snapshot("42-earnings-dark-large")

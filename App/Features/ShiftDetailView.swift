@@ -54,6 +54,9 @@ struct ShiftDetailView: View {
         .navigationTitle("Смена")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { actionBar }
+        // Внизу закреплена кнопка записи — таб-бар здесь не нужен: больше места кнопке на крупном шрифте,
+        // и iOS не перекрашивает таб-бар в светлый материал края прокрутки.
+        .toolbar(.hidden, for: .tabBar)
         .noticeBanner($model.notice)
         .task { await model.load() }
     }
