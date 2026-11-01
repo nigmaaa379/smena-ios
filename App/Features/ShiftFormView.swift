@@ -44,6 +44,13 @@ struct ShiftFormView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("form.error")
                     }
+                    if model.needsPrepayment {
+                        InfoNote(text: "Смену нужно оплатить заранее: \(Format.money(model.prepaymentTotal)) за "
+                                 + "\(Format.count(model.slots, "место", "места", "мест")). Деньги хранятся у платёжного партнёра "
+                                 + "и уходят исполнителям по СБП только после смены. Неиспользованное вернём.",
+                                 systemImage: "checkmark.shield.fill", tone: .accent)
+                            .accessibilityIdentifier("form.prepayment")
+                    }
                     AsyncButton {
                         focus = nil
                         if let shift = await model.submit() {
@@ -51,7 +58,9 @@ struct ShiftFormView: View {
                             dismiss()
                         }
                     } label: {
-                        Text("Опубликовать · \(Format.money(model.pay))")
+                        Text(model.needsPrepayment
+                             ? "Создать и оплатить · \(Format.money(model.prepaymentTotal))"
+                             : "Опубликовать · \(Format.money(model.pay))")
                     }
                     .buttonStyle(.smena(.paper))
                     .accessibilityIdentifier("form.submit")

@@ -146,6 +146,10 @@ public actor DemoAPI: SmenaAPI {
         }
         try throwIfInvalid(issues)
         me.profile = profile
+        if !(profile.payoutBank ?? "").isEmpty {
+            // Реквизиты появились — повторяем застрявшие выплаты.
+            for entry in payouts.values where entry.workerId == Self.userId { executePayout(entry.payout.id) }
+        }
         return me
     }
 
@@ -169,6 +173,7 @@ public actor DemoAPI: SmenaAPI {
         let open = shifts.values
             .filter { $0.shift.city == target && $0.shift.status == .open && $0.ownerId != Self.userId }
             .filter { $0.shift.startsAt.timeIntervalSince(now) >= minBook }
+            .filter { !fundingRequired || $0.shift.isFunded }
             .filter { category == nil || $0.shift.category == category }
             .map { store.withCounts($0.shift) }
             .sorted { ($0.startsAt, $0.id) < ($1.startsAt, $1.id) }
@@ -181,7 +186,11 @@ public actor DemoAPI: SmenaAPI {
         _ = try requireProfile()
         let stored = try requireShift(id)
         var shift = store.withCounts(stored.shift)
-        if stored.ownerId != Self.userId { shift.checkinCode = nil }
+        if stored.ownerId == Self.userId {
+            shift = ownerView(stored)
+        } else {
+            shift.checkinCode = nil
+        }
         let mine = bookings.values
             .filter { $0.record.shiftId == id && $0.workerId == Self.userId }
             .max { $0.record.createdAt < $1.record.createdAt }
@@ -208,9 +217,10 @@ public actor DemoAPI: SmenaAPI {
                           description: clean.description,
                           employer: EmployerSummary(name: profile.displayName, rating: profile.rating,
                                                     ratingCount: profile.ratingCount),
-                          checkinCode: String(format: "%04d", 1000 + id % 9000))
-        shifts[id] = StoredShift(shift: shift, ownerId: Self.userId)
-        return shift
+                          checkinCode: String(format: "%04d", 1000 + id % 9000), funded: !escrowRules.enabled)
+        let stored = StoredShift(shift: shift, ownerId: Self.userId)
+        shifts[id] = stored
+        return ownerView(stored)
     }
 
     public func cancelShift(id: Int) async throws -> ShiftCancellation {
@@ -227,7 +237,7 @@ public actor DemoAPI: SmenaAPI {
             bookings[key]?.record.status = .shiftCancelled
             notified += 1
         }
-        return ShiftCancellation(shift: store.withCounts(stored.shift), notified: notified)
+        return ShiftCancellation(shift: ownerView(stored), notified: notified)
     }
 
     public func myShifts(includePast: Bool) async throws -> [Shift] {
@@ -236,7 +246,7 @@ public actor DemoAPI: SmenaAPI {
         let now = clock()
         return shifts.values
             .filter { $0.ownerId == Self.userId && (includePast || $0.shift.endsAt > now) }
-            .map { store.withCounts($0.shift) }
+            .map { ownerView($0) }
             .sorted { includePast ? $0.startsAt > $1.startsAt : $0.startsAt < $1.startsAt }
     }
 
@@ -255,7 +265,9 @@ public actor DemoAPI: SmenaAPI {
                     worker: RosterWorker(name: person?.profile.fullName ?? "Исполнитель",
                                          phone: person?.profile.phone ?? "+79780000000",
                                          rating: person?.profile.rating, ratingCount: person?.profile.ratingCount ?? 0,
-                                         strikes: person?.profile.strikes ?? 0))
+                                         strikes: person?.profile.strikes ?? 0),
+                    escrow: escrow(of: stored), dispute: dispute(forBooking: stored.record.id),
+                    canDispute: canDispute(stored, party: .employer))
             }
     }
 
@@ -272,6 +284,9 @@ public actor DemoAPI: SmenaAPI {
         let shift = store.withCounts(stored.shift)
         let now = clock()
         guard shift.status == .open else { throw Self.error(409, "conflict", "Смена отменена работодателем.") }
+        if fundingRequired && !shift.isFunded {
+            throw Self.error(409, "conflict", "Работодатель ещё не оплатил смену — запись откроется после оплаты.")
+        }
         guard shift.startsAt.timeIntervalSince(now) >= TimeInterval(meta.rules.minBookBeforeMin * 60) else {
             throw Self.error(409, "conflict", "Запись на эту смену уже закрыта.")
         }
@@ -374,13 +389,13 @@ public actor DemoAPI: SmenaAPI {
         guard [.checkedIn, .checkedOut].contains(stored.record.status) else {
             throw Self.error(409, "conflict", "Подтвердить можно только смену, на которую исполнитель отметился.")
         }
+        if dispute(forBooking: bookingId)?.status == .open {
+            throw Self.error(409, "conflict", "По смене открыт спор — решение примет поддержка НаСмену.")
+        }
         stored.record.status = .completed
         bookings[bookingId] = stored
         let shift = try requireShift(stored.record.shiftId).shift
-        let id = store.makeId()
-        payouts[id] = DemoPayout(payout: Payout(id: id, amount: shift.pay, status: .pending, createdAt: clock(),
-                                                shift: PayoutShift(id: shift.id, title: shift.title, startsAt: shift.startsAt)),
-                                 workerId: stored.workerId)
+        addPayout(stored, amount: shift.pay)
         return recordWithRating(stored, forEmployer: true)
     }
 
@@ -431,7 +446,7 @@ public actor DemoAPI: SmenaAPI {
             paid: mine.filter { $0.status == .paid }.reduce(0) { $0 + $1.amount },
             month: mine.filter { $0.createdAt >= monthStart }.reduce(0) { $0 + $1.amount },
             completed: completed, payoutBank: profile.payoutBank, payoutPhone: profile.phone,
-            recent: mine.sorted { $0.createdAt > $1.createdAt }.prefix(10).map { $0 })
+            recent: mine.sorted { $0.createdAt > $1.createdAt }.prefix(10).map { $0 }, guaranteed: guaranteedForMe())
     }
 
     // MARK: Администратор
@@ -457,7 +472,8 @@ public actor DemoAPI: SmenaAPI {
             bookings30d: byStatus, fillRate: fill.map { ($0 * 10).rounded() / 10 },
             payoutsPending: payouts.values.filter { $0.payout.status == .pending }.reduce(0) { $0 + $1.payout.amount },
             payoutsPaid30d: paid.reduce(0) { $0 + $1.payout.amount },
-            workersByRegion: Dictionary(grouping: workers, by: { $0.profile.region }).mapValues(\.count))
+            workersByRegion: Dictionary(grouping: workers, by: { $0.profile.region }).mapValues(\.count),
+            disputesOpen: disputes.values.filter { $0.status == .open }.count)
     }
 
     public func pendingEmployers() async throws -> [AdminUser] {
@@ -513,6 +529,7 @@ public actor DemoAPI: SmenaAPI {
         guard entry.payout.status == .pending else { throw Self.error(409, "conflict", "Выплата уже отмечена.") }
         entry.payout.status = .paid
         entry.payout.paidAt = clock()
+        entry.payout.error = nil
         payouts[id] = entry
         return adminPayout(entry)
     }

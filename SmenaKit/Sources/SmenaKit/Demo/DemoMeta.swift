@@ -180,7 +180,50 @@ enum DemoMeta {
   },
   "consent_text": "Для работы сервиса мы обрабатываем ваши ФИО, дату рождения, телефон, ИНН, город и геопозицию во время отметки на смене (152-ФЗ «О персональных данных»). Данные используются только для подбора смен, расчётов и связи с вами и не передаются третьим лицам, кроме работодателя смены, на которую вы записались. Отозвать согласие можно в профиле: «Удалить аккаунт».",
   "timezone": "Europe/Moscow",
-  "bot_username": "nasmenu_bot"
+  "bot_username": "nasmenu_bot",
+  "escrow": {
+    "enabled": true,
+    "required": true,
+    "fee_pct": 0,
+    "auto_release_h": 24,
+    "dispute_window_h": 72,
+    "comment_min": 10,
+    "comment_max": 1000
+  },
+  "dispute_reasons": {
+    "worker": [
+      {
+        "code": "wrong_no_show",
+        "title": "Невыход отмечен ошибочно"
+      },
+      {
+        "code": "not_confirmed",
+        "title": "Работодатель не подтверждает смену"
+      },
+      {
+        "code": "conditions",
+        "title": "Условия не соответствуют описанию"
+      },
+      {
+        "code": "other",
+        "title": "Другое"
+      }
+    ],
+    "employer": [
+      {
+        "code": "not_worked",
+        "title": "Исполнитель не работал или ушёл раньше"
+      },
+      {
+        "code": "poor_quality",
+        "title": "Работа выполнена плохо"
+      },
+      {
+        "code": "other",
+        "title": "Другое"
+      }
+    ]
+  }
 }
 """#
 
