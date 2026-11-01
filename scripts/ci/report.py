@@ -41,6 +41,7 @@ for index, line in enumerate(log):
             errors.extend(log[index + 1:index + 3])
 write("xcodebuild-errors.txt", errors[:600])
 write("xcodebuild-tail.txt", log[-120:])
+write("bootstrap.txt", read(BUILD / "report" / "bootstrap.log")[-80:])
 
 shots = []
 if RESULT.exists():

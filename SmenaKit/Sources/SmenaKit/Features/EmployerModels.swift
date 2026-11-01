@@ -210,7 +210,7 @@ public final class RosterModel {
         return result
     }
 
-    private func perform<T>(_ entry: RosterEntry, _ operation: () async throws -> T) async -> T? {
+    private func perform<T: Sendable>(_ entry: RosterEntry, _ operation: () async throws -> T) async -> T? {
         guard busyId == nil else { return nil }
         busyId = entry.id
         defer { busyId = nil }

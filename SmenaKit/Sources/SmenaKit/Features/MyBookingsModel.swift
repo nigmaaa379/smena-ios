@@ -89,7 +89,7 @@ public final class MyBookingsModel {
         notice = Notice("Спасибо за оценку!")
     }
 
-    private func perform<T>(_ booking: Booking, _ operation: () async throws -> T) async -> T? {
+    private func perform<T: Sendable>(_ booking: Booking, _ operation: () async throws -> T) async -> T? {
         guard busyId == nil else { return nil }
         busyId = booking.id
         defer { busyId = nil }

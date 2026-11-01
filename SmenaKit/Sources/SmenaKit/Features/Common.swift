@@ -23,7 +23,7 @@ public struct Notice: Identifiable, Equatable, Sendable {
 
 /// Выполняет запрос и превращает ошибку в текст. Отмену задачи (уход с экрана) молча игнорирует.
 @MainActor
-func attempt<T>(_ operation: () async throws -> T, onError: (Error) -> Void) async -> T? {
+func attempt<T: Sendable>(_ operation: () async throws -> T, onError: (Error) -> Void) async -> T? {
     do {
         return try await operation()
     } catch is CancellationError {

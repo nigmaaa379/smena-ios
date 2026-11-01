@@ -77,7 +77,7 @@ public final class AdminModel {
         if let fresh = try? await api.adminStats() { stats = fresh }
     }
 
-    private func perform<T>(_ key: String, _ operation: () async throws -> T) async -> T? {
+    private func perform<T: Sendable>(_ key: String, _ operation: () async throws -> T) async -> T? {
         guard !busyIds.contains(key) else { return nil }
         busyIds.insert(key)
         defer { busyIds.remove(key) }
