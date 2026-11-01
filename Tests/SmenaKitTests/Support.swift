@@ -74,3 +74,21 @@ actor Counter {
     private(set) var value = 0
     func increment() { value += 1 }
 }
+
+/// Управляемые часы для тестов демо-сервера и моделей.
+final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+
+    init(_ start: Date = Make.now) {
+        current = start
+    }
+
+    var now: Date { lock.withLock { current } }
+
+    func advance(minutes: Double) {
+        lock.withLock { current = current.addingTimeInterval(minutes * 60) }
+    }
+
+    var closure: @Sendable () -> Date { { [self] in now } }
+}
