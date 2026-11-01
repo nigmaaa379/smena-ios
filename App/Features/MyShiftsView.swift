@@ -13,6 +13,7 @@ struct MyShiftsView: View {
     @State private var showCancel = false
     @State private var checkOutTarget: Booking?
     @State private var showCheckOut = false
+    @State private var disputeTarget: Booking?
 
     init(api: any SmenaAPI, onProfileChange: @escaping @MainActor () async -> Void) {
         _model = State(initialValue: MyBookingsModel(api: api, onProfileChange: onProfileChange))
@@ -43,6 +44,13 @@ struct MyShiftsView: View {
             RateSheet(title: "Оценка компании",
                       subtitle: "Как прошла смена «\(booking.shift.title)» у\(Format.nbsp)\(booking.shift.employer?.name ?? "работодателя")?") { score in
                 await model.rate(booking, score: score)
+            }
+        }
+        .sheet(item: $disputeTarget) { booking in
+            DisputeSheet(subtitle: "Спор по смене «\(booking.shift.title)». Поддержка изучит отметки прихода и ухода и свяжется с вами и компанией.",
+                         reasons: app.meta?.reasons.worker ?? [],
+                         rules: app.meta?.escrowRules ?? EscrowRules()) { reason, comment in
+                await model.openDispute(booking, reason: reason, comment: comment)
             }
         }
         .confirmationDialog("Отменить запись?", isPresented: $showCancel, titleVisibility: .visible,
@@ -90,9 +98,9 @@ struct MyShiftsView: View {
                 SectionHeading(text: "История")
                     .padding(.top, 8)
                 ForEach(model.history) { booking in
-                    HistoryRow(booking: booking, canRate: model.actions(for: booking).canRate) {
-                        rateTarget = booking
-                    }
+                    HistoryRow(booking: booking, canRate: model.actions(for: booking).canRate, now: app.now(),
+                               rate: { rateTarget = booking },
+                               dispute: { disputeTarget = booking })
                 }
             }
         }
@@ -112,7 +120,8 @@ struct MyShiftsView: View {
                           cancelTarget = booking
                           showCancel = true
                       },
-                      rate: { rateTarget = booking })
+                      rate: { rateTarget = booking },
+                      openDispute: { disputeTarget = booking })
     }
 
     private func checkInHere(_ booking: Booking) async {
@@ -147,6 +156,7 @@ private struct BookingTicket: View {
     let checkOut: () -> Void
     let cancel: () -> Void
     let rate: () -> Void
+    let openDispute: () -> Void
 
     private var shift: Shift { booking.shift }
     private var record: BookingRecord { booking.record }
@@ -186,6 +196,12 @@ private struct BookingTicket: View {
                 DoubleRule()
                 ReceiptTotal(label: record.status == .completed ? "Начислено" : "К выплате",
                              value: Format.money(shift.pay))
+                if let escrow = record.escrow {
+                    EscrowRow(escrow: escrow, hint: escrow.workerHint(now: now))
+                }
+                if let dispute = record.dispute {
+                    DisputeNote(dispute: dispute, pay: shift.pay)
+                }
                 actionArea
                     .disabled(isBusy)
                     .padding(.top, 4)
@@ -243,6 +259,13 @@ private struct BookingTicket: View {
                 }
                 .buttonStyle(.smena(.outline))
             }
+            if record.isDisputable {
+                Button(action: openDispute) {
+                    Label("Открыть спор", systemImage: "exclamationmark.bubble")
+                }
+                .buttonStyle(.smena(.outline))
+                .accessibilityIdentifier("booking.dispute")
+            }
             HStack(spacing: 10) {
                 if let phone = booking.employerPhone, let url = Dial.url(phone) {
                     Link(destination: url) {
@@ -272,7 +295,9 @@ private struct BookingTicket: View {
 private struct HistoryRow: View {
     let booking: Booking
     let canRate: Bool
+    let now: Date
     let rate: () -> Void
+    let dispute: () -> Void
 
     var body: some View {
         PaperCard {
@@ -288,11 +313,24 @@ private struct HistoryRow: View {
                 Spacer(minLength: 0)
                 StatusBadge(booking.status)
             }
+            if let escrow = booking.record.escrow, escrow.status != .returned {
+                EscrowRow(escrow: escrow, hint: escrow.workerHint(now: now))
+            }
+            if let note = booking.record.dispute {
+                DisputeNote(dispute: note, pay: booking.shift.pay)
+            }
             if canRate {
                 Button(action: rate) {
                     Label("Оценить компанию", systemImage: "star")
                 }
                 .buttonStyle(.smena(.outline, compact: true))
+            }
+            if booking.record.isDisputable {
+                Button(action: dispute) {
+                    Label("Открыть спор", systemImage: "exclamationmark.bubble")
+                }
+                .buttonStyle(.smena(.outline, compact: true))
+                .accessibilityIdentifier("history.dispute")
             }
         }
         .accessibilityElement(children: .contain)

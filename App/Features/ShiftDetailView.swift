@@ -151,6 +151,13 @@ struct ShiftReceipt: View {
             }
             DoubleRule()
             ReceiptTotal(label: "Оплата за смену", value: Format.money(shift.pay))
+            if shift.isFunded {
+                GuaranteedBadge()
+                Text(EscrowText.guaranteedHint)
+                    .font(.smena(.caption))
+                    .foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("Время московское · выплата по СБП после подтверждения смены")
                 .font(.smena(.caption))
                 .foregroundStyle(Theme.inkSoft)
