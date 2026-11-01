@@ -1,0 +1,109 @@
+import Foundation
+
+/// Справочники и правила сервиса (`GET /api/v1/meta`).
+public struct Meta: Codable, Sendable, Equatable {
+    public var regions: [Region]
+    public var categories: [ShiftCategory]
+    public var rules: Rules
+    public var consentText: String
+    public var timezone: String
+    public var botUsername: String
+
+    public init(regions: [Region], categories: [ShiftCategory], rules: Rules, consentText: String,
+                timezone: String, botUsername: String) {
+        self.regions = regions
+        self.categories = categories
+        self.rules = rules
+        self.consentText = consentText
+        self.timezone = timezone
+        self.botUsername = botUsername
+    }
+
+    public var cities: [City] { regions.flatMap(\.cities) }
+
+    public func city(named name: String) -> City? { cities.first { $0.name == name } }
+
+    public func region(ofCity name: String) -> Region? {
+        regions.first { region in region.cities.contains { $0.name == name } }
+    }
+
+    public func category(_ code: String) -> ShiftCategory? { categories.first { $0.code == code } }
+}
+
+public struct Region: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public var name: String
+    public var cities: [City]
+    public var id: String { name }
+
+    public init(name: String, cities: [City]) {
+        self.name = name
+        self.cities = cities
+    }
+}
+
+public struct City: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public var name: String
+    public var lat: Double
+    public var lon: Double
+    public var id: String { name }
+
+    public init(name: String, lat: Double, lon: Double) {
+        self.name = name
+        self.lat = lat
+        self.lon = lon
+    }
+}
+
+public struct ShiftCategory: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public var code: String
+    public var title: String
+    public var id: String { code }
+
+    public init(code: String, title: String) {
+        self.code = code
+        self.title = title
+    }
+}
+
+/// Правила сервиса — те же числа, что проверяет сервер. Клиент использует их для подсказок заранее.
+public struct Rules: Codable, Sendable, Equatable {
+    public var freeCancelHours: Int
+    public var maxStrikes: Int
+    public var checkinBeforeMin: Int
+    public var checkinAfterMin: Int
+    public var checkinRadiusM: Int
+    public var ratingWindowDays: Int
+    public var autoConfirmAfterH: Int
+    public var minBookBeforeMin: Int
+    public var minLeadMin: Int
+    public var maxAheadDays: Int
+    public var minDurationH: Int
+    public var maxDurationH: Int
+    public var minPay: Int
+    public var maxPay: Int
+    public var maxSlots: Int
+    public var maxDistanceFromCityKm: Int
+
+    public init(freeCancelHours: Int = 12, maxStrikes: Int = 3, checkinBeforeMin: Int = 30, checkinAfterMin: Int = 60,
+                checkinRadiusM: Int = 300, ratingWindowDays: Int = 7, autoConfirmAfterH: Int = 24,
+                minBookBeforeMin: Int = 30, minLeadMin: Int = 60, maxAheadDays: Int = 60, minDurationH: Int = 1,
+                maxDurationH: Int = 16, minPay: Int = 300, maxPay: Int = 50_000, maxSlots: Int = 100,
+                maxDistanceFromCityKm: Int = 40) {
+        self.freeCancelHours = freeCancelHours
+        self.maxStrikes = maxStrikes
+        self.checkinBeforeMin = checkinBeforeMin
+        self.checkinAfterMin = checkinAfterMin
+        self.checkinRadiusM = checkinRadiusM
+        self.ratingWindowDays = ratingWindowDays
+        self.autoConfirmAfterH = autoConfirmAfterH
+        self.minBookBeforeMin = minBookBeforeMin
+        self.minLeadMin = minLeadMin
+        self.maxAheadDays = maxAheadDays
+        self.minDurationH = minDurationH
+        self.maxDurationH = maxDurationH
+        self.minPay = minPay
+        self.maxPay = maxPay
+        self.maxSlots = maxSlots
+        self.maxDistanceFromCityKm = maxDistanceFromCityKm
+    }
+}

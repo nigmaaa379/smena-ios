@@ -1,0 +1,19 @@
+{
+  "data": {
+    "workers": 1,
+    "employers": 1,
+    "employers_pending": 1,
+    "blocked": 0,
+    "open_shifts": 2,
+    "bookings_30d": {
+      "completed": 1,
+      "late_cancel": 1
+    },
+    "fill_rate": 50.0,
+    "payouts_pending": 3000,
+    "payouts_paid_30d": 0,
+    "workers_by_region": {
+      "Крым": 1
+    }
+  }
+}
