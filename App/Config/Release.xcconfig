@@ -1,0 +1,2 @@
+// Боевой адрес API бота (HTTPS). Замените на адрес своего сервера перед публикацией.
+SMENA_API_BASE_URL = https:/$()/api.nasmenu.ru

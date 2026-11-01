@@ -10,3 +10,5 @@ build/
 # Бинарные ресурсы собираются из base64 скриптом scripts/bootstrap.sh
 App/Resources/Fonts/*.ttf
 App/Resources/Assets.xcassets/AppIcon.appiconset/*.png
+App/Resources/Fonts/OFL.txt
+App/Info.plist
