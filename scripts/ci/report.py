@@ -55,9 +55,14 @@ if RESULT.exists():
             for item in test.get("attachments", []):
                 source = attachments / item["exportedFileName"]
                 name = re.sub(r"[^\w.-]+", "_", item.get("suggestedHumanReadableName") or source.name)
-                if source.exists():
+                name = re.sub(r"_\d+_[0-9A-F-]{36}", "", name)  # без UUID — имена стабильны между запусками
+                if not source.exists():
+                    continue
+                if name.endswith(".png"):
                     shutil.copy(source, PUBLISH / "shots" / name)
                     shots.append(name)
+                elif "UI_hierarchy" in name:  # дерево экрана в момент падения теста — для разбора
+                    shutil.copy(source, PUBLISH / "report" / (name.removesuffix(".app") + ".txt"))
     for command, name in ((["summary"], "tests-summary.json"), (["tests"], "tests.json")):
         output = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", *command, "--path", str(RESULT)],
                                 capture_output=True, text=True, check=False)
