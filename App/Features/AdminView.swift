@@ -5,6 +5,7 @@ import SwiftUI
 struct AdminView: View {
     @State private var model: AdminModel
     @FocusState private var idFocused: Bool
+    @State private var resolveTarget: AdminDispute?
 
     init(api: any SmenaAPI) {
         _model = State(initialValue: AdminModel(api: api))
@@ -18,6 +19,7 @@ struct AdminView: View {
                     if let stats = model.stats {
                         StatsReceipt(stats: stats)
                         employersSection
+                        disputesSection
                         payoutsSection
                         blockSection
                     } else if let error = model.errorMessage {
@@ -42,6 +44,56 @@ struct AdminView: View {
             }
         }
         .noticeBanner($model.notice)
+        .sheet(item: $resolveTarget) { dispute in
+            ResolveDisputeSheet(dispute: dispute) { amount, comment in
+                await model.resolve(dispute, workerAmount: amount, comment: comment)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var disputesSection: some View {
+        SectionHeading(text: "Споры")
+            .padding(.top, 8)
+        if model.disputes.isEmpty {
+            Text("Открытых споров нет.")
+                .font(.smena(.callout))
+                .foregroundStyle(Theme.onGroundDim)
+        }
+        ForEach(model.disputes) { item in
+            PaperCard {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(item.shift.title)
+                        .font(.smena(.headline))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Text(Format.money(item.shift.pay))
+                        .font(.smena(.bodyBold))
+                        .marked()
+                }
+                Text("\(Format.shiftWhen(start: item.shift.startsAt, end: item.shift.endsAt, now: Date())) · \(item.shift.city)")
+                    .font(.smena(.caption))
+                    .foregroundStyle(Theme.inkSoft)
+                DisputeNote(dispute: item.dispute, pay: item.shift.pay)
+                if let worker = item.worker {
+                    LeaderRow("Исполнитель", value: "\(worker.name), \(Format.phone(worker.phone))", systemImage: "person")
+                }
+                if let employer = item.employer {
+                    LeaderRow("Компания", value: "\(employer.name), \(Format.phone(employer.phone))",
+                              systemImage: "building.2")
+                }
+                LeaderRow("Пришёл", value: item.booking.checkinAt.map(Format.time) ?? "—", systemImage: "location")
+                LeaderRow("Ушёл", value: item.booking.checkoutAt.map(Format.time) ?? "—", systemImage: "flag.checkered")
+                Button {
+                    resolveTarget = item
+                } label: {
+                    Label("Решить спор", systemImage: "hammer.fill")
+                }
+                .buttonStyle(.smena(.ink, compact: true))
+                .disabled(model.isBusy("dispute-\(item.id)"))
+                .accessibilityIdentifier("admin.resolve")
+            }
+        }
     }
 
     @ViewBuilder
@@ -164,6 +216,7 @@ private struct StatsReceipt: View {
             LeaderRow("На проверке", value: "\(stats.employersPending)", systemImage: "hourglass")
             LeaderRow("Заблокировано", value: "\(stats.blocked)", systemImage: "lock")
             LeaderRow("Открытых смен", value: "\(stats.openShifts)", systemImage: "calendar")
+            LeaderRow("Открытых споров", value: "\(stats.disputesOpen)", systemImage: "exclamationmark.bubble")
             if let fillRate = stats.fillRate {
                 LeaderRow("Заполняемость", value: "\(Format.decimal(fillRate))\(Format.nbsp)%",
                           systemImage: "chart.bar")
@@ -192,5 +245,81 @@ private struct StatsReceipt: View {
             LeaderRow("Выплачено за 30 дней", value: Format.money(stats.payoutsPaid30d))
             ReceiptTotal(label: "Ждут выплаты", value: Format.money(stats.payoutsPending))
         }
+    }
+}
+
+/// Решение спора: кому и сколько из оплаты смены, остаток вернётся компании.
+private struct ResolveDisputeSheet: View {
+    let dispute: AdminDispute
+    let submit: @MainActor (Int, String) async -> Bool
+    @State private var choice = Choice.worker
+    @State private var amountText = ""
+    @State private var comment = ""
+    @State private var showIssue = false
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Choice: Hashable { case worker, employer, split }
+
+    private var pay: Int { dispute.shift.pay }
+
+    private var verdict: DisputeVerdict? {
+        switch choice {
+        case .worker: return .toWorker
+        case .employer: return .toEmployer
+        case .split: return DisputeVerdict.parseAmount(amountText, pay: pay).map { .split(workerAmount: $0) }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    DisputeNote(dispute: dispute.dispute, pay: pay)
+                    Picker("Решение", selection: $choice) {
+                        Text("Исполнителю").tag(Choice.worker)
+                        Text("Компании").tag(Choice.employer)
+                        Text("Частично").tag(Choice.split)
+                    }
+                    .pickerStyle(.segmented)
+                    if choice == .split {
+                        FormField(label: "Сумма исполнителю", hint: "От 0 до \(Format.money(pay)). Остаток вернётся компании.",
+                                  error: showIssue && verdict == nil ? "Введите сумму от 0 до \(Format.money(pay))." : nil) {
+                            TextField(String(pay / 2), text: $amountText)
+                                .keyboardType(.numberPad)
+                        }
+                    }
+                    if let verdict {
+                        let amount = verdict.workerAmount(pay: pay)
+                        LeaderRow("Исполнителю", value: Format.money(amount), systemImage: "person")
+                        LeaderRow("Возврат компании", value: Format.money(pay - amount), systemImage: "arrow.uturn.backward")
+                    }
+                    FormField(label: "Комментарий для сторон", hint: "Увидят исполнитель и компания") {
+                        TextField("Основание решения", text: $comment, axis: .vertical)
+                            .lineLimit(3...6)
+                            .padding(.vertical, 10)
+                    }
+                    AsyncButton {
+                        showIssue = true
+                        guard let verdict else { return }
+                        if await submit(verdict.workerAmount(pay: pay), comment) { dismiss() }
+                    } label: {
+                        Text("Принять решение")
+                    }
+                    .buttonStyle(.smena(.ink))
+                    .accessibilityIdentifier("admin.resolve.submit")
+                }
+                .padding(Theme.gutter)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.paper.ignoresSafeArea())
+            .navigationTitle("Решение спора")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
     }
 }

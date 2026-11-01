@@ -17,6 +17,10 @@ struct EarningsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if let earnings = model.earnings {
                         summary(earnings)
+                        if earnings.payoutBank?.isEmpty ?? true, earnings.recent.contains(where: { $0.error != nil }) {
+                            InfoNote(text: EscrowText.noBankHint, systemImage: "building.columns.fill", tone: .accent)
+                                .accessibilityIdentifier("earnings.noBank")
+                        }
                         bankCard
                         if !earnings.recent.isEmpty {
                             SectionHeading(text: "Начисления")
@@ -55,6 +59,10 @@ struct EarningsView: View {
             LeaderRow("Выплачено всего", value: Format.money(earnings.paid), systemImage: "checkmark.circle")
             LeaderRow("За этот месяц", value: Format.money(earnings.month), systemImage: "calendar")
             LeaderRow("Смен завершено", value: "\(earnings.completed)", systemImage: "flag.checkered")
+            if let guaranteed = earnings.guaranteed, guaranteed > 0 {
+                LeaderRow(EscrowText.guaranteed, value: Format.money(guaranteed), systemImage: "checkmark.shield")
+                    .accessibilityIdentifier("earnings.guaranteed")
+            }
             DoubleRule()
             ReceiptTotal(label: "К выплате", value: Format.money(earnings.pending))
             Text("СБП · на номер \(Format.phone(earnings.payoutPhone))\(earnings.payoutBank.map { ", \($0)" } ?? ""). Номер карты не нужен.")
@@ -111,6 +119,12 @@ private struct PayoutRow: View {
                     StatusBadge(title: payout.status == .paid ? "Выплачено" : "Ждёт выплаты",
                                 tone: payout.status == .paid ? .positive : .accent)
                 }
+            }
+            if payout.status == .pending, let error = payout.error {
+                Label("Выплата не прошла: \(error).", systemImage: "exclamationmark.triangle.fill")
+                    .font(.smena(.caption))
+                    .foregroundStyle(Theme.negative)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
