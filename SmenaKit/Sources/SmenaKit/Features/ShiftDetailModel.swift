@@ -1,0 +1,58 @@
+import Foundation
+import Observation
+
+/// Карточка смены: подробности, запись исполнителя.
+@Observable @MainActor
+public final class ShiftDetailModel {
+    public private(set) var detail: ShiftDetail?
+    public private(set) var isLoading = false
+    public private(set) var isBooking = false
+    public private(set) var errorMessage: String?
+    public var notice: Notice?
+
+    public let shiftId: Int
+    private let api: any SmenaAPI
+    private let role: Role?
+    private let rules: Rules
+    private let now: @Sendable () -> Date
+
+    public init(api: any SmenaAPI, shiftId: Int, preview: Shift? = nil, role: Role?, rules: Rules,
+                now: @escaping @Sendable () -> Date = Date.init) {
+        self.api = api
+        self.shiftId = shiftId
+        self.role = role
+        self.rules = rules
+        self.now = now
+        detail = preview.map { ShiftDetail(shift: $0, myBooking: nil) }
+    }
+
+    public var shift: Shift? { detail?.shift }
+
+    public var bookability: Bookability? {
+        guard let detail else { return nil }
+        return Bookability(shift: detail.shift, myBooking: detail.myBooking, role: role, rules: rules, now: now())
+    }
+
+    public func load() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        if let loaded = await attempt({ try await api.shift(id: shiftId) }, onError: { errorMessage = $0.userMessage }) {
+            detail = loaded
+        }
+    }
+
+    /// Записаться на смену. Возвращает запись (для перехода в «Мои смены»).
+    public func book() async -> Booking? {
+        guard !isBooking, bookability == .available else { return nil }
+        isBooking = true
+        defer { isBooking = false }
+        guard let booking = await attempt({ try await api.book(shiftId: shiftId) }, onError: { notice = .error($0) }) else {
+            await load()
+            return nil
+        }
+        detail = ShiftDetail(shift: booking.shift, myBooking: booking.record)
+        notice = Notice("Вы записаны! Напомним о смене заранее.")
+        return booking
+    }
+}
