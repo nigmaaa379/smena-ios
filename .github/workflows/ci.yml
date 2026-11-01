@@ -39,7 +39,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          scripts/bootstrap.sh 2>&1 | tee build/report/bootstrap.log
+          bash scripts/bootstrap.sh 2>&1 | tee build/report/bootstrap.log
 
       - name: Симулятор
         id: sim

@@ -1,4 +1,4 @@
-# XcodeGen: `scripts/bootstrap.sh` генерирует Smena.xcodeproj из этого файла.
+# XcodeGen: `bash scripts/bootstrap.sh` генерирует Smena.xcodeproj из этого файла.
 name: Smena
 options:
   bundleIdPrefix: ru.nasmenu

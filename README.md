@@ -19,7 +19,7 @@
 ```bash
 git clone https://github.com/nigmaaa379/smena-ios.git
 cd smena-ios
-scripts/bootstrap.sh        # раскодирует шрифты и иконку, поставит XcodeGen (brew) и создаст Smena.xcodeproj
+bash scripts/bootstrap.sh   # раскодирует шрифты и иконку, поставит XcodeGen (brew) и создаст Smena.xcodeproj
 open Smena.xcodeproj
 ```
 
@@ -71,7 +71,7 @@ project.yml          описание проекта для XcodeGen
 cd SmenaKit && swift test                                     # модели, правила, клиент, view-модели (macOS или Linux)
 SMENA_API_URL=http://127.0.0.1:8080 swift test --filter IntegrationTests   # против запущенного API бота
 xcodebuild test -project Smena.xcodeproj -scheme Smena \
-  -destination 'platform=iOS Simulator,name=iPhone 16'        # UI-тесты (после scripts/bootstrap.sh)
+  -destination 'platform=iOS Simulator,name=iPhone 16'        # UI-тесты (после bash scripts/bootstrap.sh)
 ```
 
 CI (GitHub Actions, macOS) на каждый push в `develop` и `main`: тесты пакета, сборка, UI-тесты на симуляторе,
