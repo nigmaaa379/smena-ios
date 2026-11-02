@@ -150,19 +150,41 @@ public final class RosterModel {
     /// Страница оплаты у платёжного партнёра — экран открывает её и сбрасывает.
     public var paymentURL: URL?
     public var notice: Notice?
+    /// Кошелёк компании: сохранённые карты и баланс для оплаты смены. `nil` — только страница оплаты.
+    public private(set) var wallet: Wallet?
+    /// Выбранный способ оплаты (`FundingOption.id`); `nil` — предложенный по умолчанию.
+    public var selectedOptionId: String?
 
     private let api: any SmenaAPI
     private let rules: Rules
     private let escrow: EscrowRules
+    private let walletMeta: WalletMeta
     private let now: @Sendable () -> Date
 
     public init(api: any SmenaAPI, shift: Shift, rules: Rules, escrow: EscrowRules = EscrowRules(),
-                now: @escaping @Sendable () -> Date = Date.init) {
+                walletMeta: WalletMeta = WalletMeta(), now: @escaping @Sendable () -> Date = Date.init) {
         self.api = api
         self.shift = shift
         self.rules = rules
         self.escrow = escrow
+        self.walletMeta = walletMeta
         self.now = now
+    }
+
+    public var fundingOptions: [FundingOption] {
+        guard let funding else { return [] }
+        return FundingOption.options(funding, wallet: wallet)
+    }
+
+    public var selectedOption: FundingOption? {
+        let options = fundingOptions
+        return options.first { $0.id == selectedOptionId && $0.enabled } ?? FundingOption.preferred(options, wallet: wallet)
+    }
+
+    /// Тихо подгружает кошелёк, если смену ещё не оплатили и на сервере включены карты или пополнение.
+    public func loadWallet() async {
+        guard walletMeta.cards || walletMeta.topups, funding?.status == .unfunded else { return }
+        wallet = try? await api.wallet()
     }
 
     /// Через сколько часов после конца смены оплата уходит исполнителю без подтверждения.
@@ -197,6 +219,7 @@ public final class RosterModel {
         guard let (detail, roster) = loaded else { return }
         shift = detail.shift
         entries = roster
+        if wallet == nil { await loadWallet() }
     }
 
     public func confirm(_ entry: RosterEntry) async {
@@ -231,25 +254,51 @@ public final class RosterModel {
         return true
     }
 
-    /// Создаёт оплату смены. Ссылку на страницу оплаты экран откроет в браузере.
+    /// Создаёт оплату смены выбранным способом. Ссылку на страницу оплаты экран откроет в браузере.
     public func startFunding() async {
+        await startFunding(with: selectedOption)
+    }
+
+    public func startFunding(with option: FundingOption?) async {
         guard !isFunding else { return }
         isFunding = true
         defer { isFunding = false }
-        guard let state = await attempt({ try await api.startFunding(shiftId: shift.id) },
+        let source = option?.source ?? .checkout
+        guard let state = await attempt({ try await api.startFunding(shiftId: shift.id, source: source, methodId: option?.methodId) },
                                         onError: { notice = .error($0) }) else { return }
         apply(state)
         switch state.funding.status {
         case .pending:
-            // Открываем только страницу платёжного партнёра: ссылка с сервера не должна вести куда угодно.
-            let url = state.funding.confirmationUrl.flatMap { URL(string: $0) }
-            if SafeLinks.isPaymentURL(url, allowAnyHTTPSHost: SafeLinks.allowsTestPaymentHosts) {
-                paymentURL = url
-            } else {
-                notice = Notice("Сервер вернул некорректную ссылку на оплату. Обратитесь в поддержку.", style: .error)
+            openPayment(state.funding.confirmationUrl)
+        case .funded:
+            switch source {
+            case .balance: notice = Notice("Оплачено с баланса компании — смену видят исполнители.")
+            case .card:
+                let card = option?.title ?? ""
+                notice = Notice(card.isEmpty ? "Оплачено картой — смену видят исполнители." : "Оплачено картой \(card) — смену видят исполнители.")
+            case .checkout: notice = Notice("Смена оплачена — теперь её видят исполнители.")
             }
-        case .funded: notice = Notice("Смена оплачена — теперь её видят исполнители.")
+            wallet = nil
         case .unfunded, .settled: break
+        }
+    }
+
+    /// Вернуться на страницу оплаты, начатой раньше (её ссылка уже есть в статусе).
+    public func continuePayment() async {
+        if funding?.status == .pending, let url = funding?.confirmationUrl {
+            openPayment(url)
+        } else {
+            await startFunding(with: fundingOptions.first)
+        }
+    }
+
+    private func openPayment(_ link: String?) {
+        // Открываем только страницу платёжного партнёра: ссылка с сервера не должна вести куда угодно.
+        let url = link.flatMap { URL(string: $0) }
+        if SafeLinks.isPaymentURL(url, allowAnyHTTPSHost: SafeLinks.allowsTestPaymentHosts) {
+            paymentURL = url
+        } else {
+            notice = Notice("Сервер вернул некорректную ссылку на оплату. Обратитесь в поддержку.", style: .error)
         }
     }
 
