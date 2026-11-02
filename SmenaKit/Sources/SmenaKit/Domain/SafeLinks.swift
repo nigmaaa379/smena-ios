@@ -7,6 +7,9 @@ public enum SafeLinks {
     /// Хосты платёжного партнёра (ЮKassa): страница оплаты открывается только на них и их поддоменах.
     public static let paymentHosts: Set<String> = ["yoomoney.ru", "yookassa.ru"]
 
+    /// Страницы входа Яндекс ID и VK ID.
+    public static let oauthHosts: Set<String> = ["oauth.yandex.ru", "id.vk.com"]
+
     private static let telegramHosts: Set<String> = ["t.me", "telegram.me"]
 
     /// Отладочная сборка принимает любой HTTPS-адрес оплаты (тестовый платёжный провайдер бота).
@@ -44,6 +47,18 @@ public enum SafeLinks {
         if host.hasSuffix(".") { host.removeLast() }
         if allowAnyHTTPSHost { return !host.isEmpty }
         return paymentHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    /// Страница входа провайдера: только HTTPS на `oauthHosts` без нестандартного порта.
+    /// `allowAnyHost` — для отладочных сборок, где тестовый сервер сам изображает провайдера
+    /// (в том числе по HTTP в локальной сети).
+    public static func isOAuthURL(_ url: URL?, allowAnyHost: Bool = false) -> Bool {
+        guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = parts.scheme?.lowercased(), parts.user == nil, parts.password == nil,
+              var host = parts.host?.lowercased(), !host.isEmpty else { return false }
+        if host.hasSuffix(".") { host.removeLast() }
+        if allowAnyHost { return (scheme == "https" || scheme == "http") && !host.isEmpty }
+        return scheme == "https" && parts.port == nil && oauthHosts.contains(host)
     }
 
     private static func isBotName(_ name: String) -> Bool {

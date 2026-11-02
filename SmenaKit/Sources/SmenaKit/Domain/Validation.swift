@@ -48,6 +48,20 @@ public enum Validation {
         return .success(inn)
     }
 
+    /// Адрес почты: обрезка пробелов, нижний регистр, простая проверка формы (как на сервере).
+    public static func email(_ raw: String) -> Result<String, FieldIssue> {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let issue = FieldIssue(field: "destination", message: "Проверьте адрес почты, например name@yandex.ru.")
+        guard value.count <= 254, !value.contains(where: \.isWhitespace) else { return .failure(issue) }
+        let parts = value.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, (1...64).contains(parts[0].count) else { return .failure(issue) }
+        let labels = parts[1].split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }), let last = labels.last, last.count >= 2 else {
+            return .failure(issue)
+        }
+        return .success(value)
+    }
+
     /// Российский номер в виде `+7XXXXXXXXXX`. Принимает +7…, 7…, 8… и 10 цифр без кода.
     public static func phone(_ raw: String) -> Result<String, FieldIssue> {
         var digits = raw.filter { $0.isASCII && $0.isNumber }

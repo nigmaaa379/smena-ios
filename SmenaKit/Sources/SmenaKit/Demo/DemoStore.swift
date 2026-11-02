@@ -45,7 +45,14 @@ struct DemoStore {
     init(meta: Meta, userId: Int64) {
         self.meta = meta
         self.userId = userId
-        me = Me(telegramId: userId, isAdmin: true, registered: false, profile: nil)
+        me = Self.freshMe(userId: userId, now: Date(timeIntervalSince1970: 0))
+    }
+
+    /// Новый демо-аккаунт: вход через Telegram.
+    static func freshMe(userId: Int64, now: Date) -> Me {
+        Me(userId: userId, telegramId: 100_000 + userId, isAdmin: true, registered: false, profile: nil,
+           identities: [Identity(id: 1, provider: AuthMethod.telegram.rawValue, title: "Telegram", display: "@demo_user",
+                                 createdAt: now)])
     }
 
     mutating func makeId() -> Int {
