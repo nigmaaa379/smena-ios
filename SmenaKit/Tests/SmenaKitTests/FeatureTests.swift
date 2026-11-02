@@ -146,7 +146,7 @@ struct RegistrationTests {
         let form = RegistrationModel(api: DemoAPI(signedIn: true), meta: meta, now: { Make.now })
         form.role = .employer
         #expect(await form.submit() == nil)
-        #expect(form.company.issues["company.inn"] != nil && form.errorMessage != nil)
+        #expect(form.company.issues["company.inn"] != nil && form.issues["consent"] != nil)
         let company = form.company
         company.inn = "7707083893"
         #expect(company.innReadyForLookup)

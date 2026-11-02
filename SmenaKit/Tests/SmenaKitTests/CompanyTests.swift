@@ -215,12 +215,16 @@ struct CompanyTests {
     }
 
     @Test func oldServerProfileDecodes() throws {
-        let json = #"{"role":"worker","full_name":"А","display_name":"А","phone":"+79781234567","region":"Крым","city":"Ялта","inn_masked":"••••","rating":null,"rating_count":0}"#
-        let profile = try SmenaJSON.decoder().decode(Profile.self, from: Data(json.utf8))
-        #expect(profile.tax == nil && profile.canBook)
-        let withTax = String(json.dropLast()) +
-            #","tax":{"status":"not_registered","can_book":false,"message":"Нет статуса","my_tax_url":"https://npd.nalog.ru/app/"}}"#
-        let decoded = try SmenaJSON.decoder().decode(Profile.self, from: Data(withTax.utf8))
+        let root = try #require(try JSONSerialization.jsonObject(with: Fixture.data("me_worker")) as? [String: Any])
+        let me = try #require(root["data"] as? [String: Any])
+        var profile = try #require(me["profile"] as? [String: Any])
+        profile["tax"] = nil
+        profile["company"] = nil
+        let old = try SmenaJSON.decoder().decode(Profile.self, from: JSONSerialization.data(withJSONObject: profile))
+        #expect(old.tax == nil && old.canBook)
+        profile["tax"] = ["status": "not_registered", "can_book": false, "message": "Нет статуса",
+                          "my_tax_url": "https://npd.nalog.ru/app/"]
+        let decoded = try SmenaJSON.decoder().decode(Profile.self, from: JSONSerialization.data(withJSONObject: profile))
         #expect(!decoded.canBook && decoded.tax?.status == .notRegistered)
         let future = try SmenaJSON.decoder().decode(TaxInfo.self, from: Data(#"{"status":"mystery","my_tax_url":"javascript:alert(1)"}"#.utf8))
         #expect(future.status == .pending && future.myTaxLink == nil)
