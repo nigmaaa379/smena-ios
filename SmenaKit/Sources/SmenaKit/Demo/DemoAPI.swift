@@ -13,6 +13,8 @@ public actor DemoAPI: SmenaAPI {
     let latency: Duration
     var signedIn: Bool
     var store: DemoStore
+    /// Последний запрошенный код привязки: канал и адрес.
+    var pendingOtp: (channel: OtpChannel, destination: String)?
 
     var me: Me {
         get { store.me }
@@ -70,11 +72,32 @@ public actor DemoAPI: SmenaAPI {
                           appLink: URL(string: "tg://resolve?domain=\(meta.botUsername)&start=login_demo")!)
     }
 
-    public func pollLogin(id: String, secret: String) async throws -> LoginPoll {
+    public func pollLogin(id: String, secret: String, code: String?) async throws -> LoginPoll {
         try await pause()
         signedIn = true
-        return .approved(SessionToken(accessToken: "demo", expiresAt: clock().addingTimeInterval(30 * 86_400),
-                                      telegramId: Self.userId))
+        return .approved(demoToken(method: "telegram"))
+    }
+
+    public func startOtp(channel: OtpChannel, destination: String) async throws -> OtpChallenge {
+        try await pause()
+        return try challenge(channel: channel, destination: destination)
+    }
+
+    public func verifyOtp(id: String, code: String) async throws -> SessionToken {
+        try await pause()
+        try checkCode(code)
+        signedIn = true
+        return demoToken(method: id.hasSuffix("phone") ? "phone" : "email")
+    }
+
+    public func startOAuth(_ method: AuthMethod) async throws -> OAuthStart {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func signInWithApple(identityToken: String, nonce: String, fullName: String?) async throws -> SessionToken {
+        try await pause()
+        throw Self.unavailableInDemo
     }
 
     public func hasSession() async -> Bool { signedIn }
@@ -158,8 +181,95 @@ public actor DemoAPI: SmenaAPI {
         try requireSession()
         bookings = bookings.filter { $0.value.workerId != Self.userId }
         shifts = shifts.filter { $0.value.ownerId != Self.userId }
-        me = Me(telegramId: Self.userId, isAdmin: true, registered: false, profile: nil)
+        me = DemoStore.freshMe(userId: Self.userId, now: clock())
         signedIn = false
+    }
+
+    // MARK: Способы входа
+
+    public func linkTelegram() async throws -> LoginStart {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func linkOAuth(_ method: AuthMethod) async throws -> OAuthStart {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func linkOtp(channel: OtpChannel, destination: String) async throws -> OtpChallenge {
+        try await pause()
+        try requireSession()
+        return try challenge(channel: channel, destination: destination)
+    }
+
+    public func confirmLinkOtp(id: String, code: String) async throws -> Identity {
+        try await pause()
+        try requireSession()
+        try checkCode(code)
+        guard let pending = pendingOtp else { throw Self.error(404, "not_found", "Код не найден. Запросите новый.") }
+        pendingOtp = nil
+        let display = pending.channel == .phone ? Format.phone(pending.destination) : pending.destination
+        if me.loginMethods.contains(where: { $0.provider == pending.channel.rawValue && $0.display == display }) {
+            throw Self.error(409, "identity_exists", "Этот способ уже привязан к аккаунту.")
+        }
+        let identity = Identity(id: (me.loginMethods.map(\.id).max() ?? 0) + 1, provider: pending.channel.rawValue,
+                                title: pending.channel == .phone ? "Телефон" : "Почта", display: display,
+                                createdAt: clock())
+        me.identities = me.loginMethods + [identity]
+        return identity
+    }
+
+    public func linkApple(identityToken: String, nonce: String, fullName: String?) async throws -> Identity {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func unlinkIdentity(id: Int64) async throws {
+        try await pause()
+        try requireSession()
+        guard let identity = me.loginMethods.first(where: { $0.id == id }) else {
+            throw Self.error(404, "not_found", "Способ входа не найден.")
+        }
+        if me.loginMethods.count <= 1 {
+            throw Self.error(409, "last_identity", "Это единственный способ входа — сначала добавьте другой.")
+        }
+        if !identity.removable { throw Self.error(409, "identity_locked", "Этот способ входа отвязать нельзя.") }
+        me.identities = me.loginMethods.filter { $0.id != id }
+    }
+
+    private static var unavailableInDemo: APIError {
+        error(503, "method_unavailable", "В демо-режиме этот способ входа недоступен.")
+    }
+
+    private func demoToken(method: String) -> SessionToken {
+        SessionToken(accessToken: "demo", expiresAt: clock().addingTimeInterval(30 * 86_400), refreshToken: "demo-refresh",
+                     refreshExpiresAt: clock().addingTimeInterval(60 * 86_400), userId: Self.userId, method: method)
+    }
+
+    private func challenge(channel: OtpChannel, destination: String) throws -> OtpChallenge {
+        var issues: [String: String] = [:]
+        let normalized: String?
+        switch channel {
+        case .phone:
+            normalized = Validation.phone(destination).mapError { FieldIssue(field: "destination", message: $0.message) }
+                .value(collectingInto: &issues)
+        case .email:
+            normalized = Validation.email(destination).value(collectingInto: &issues)
+        }
+        try throwIfInvalid(issues)
+        guard let normalized else { throw Self.error(422, "validation_failed", "Проверьте адрес.") }
+        pendingOtp = (channel, normalized)
+        return OtpChallenge(id: "demo-otp-\(channel.rawValue)", channel: channel.rawValue,
+                            maskedDestination: channel == .phone ? Format.phone(normalized) : normalized,
+                            expiresAt: clock().addingTimeInterval(600), resendAfterS: 30, codeLength: 6)
+    }
+
+    /// В демо подходит любой код из шести цифр.
+    private func checkCode(_ code: String) throws {
+        guard code.count == 6, code.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            throw Self.error(400, "otp_invalid", "В демо-режиме подходит любой код из 6 цифр.")
+        }
     }
 
     // MARK: Смены

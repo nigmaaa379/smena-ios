@@ -190,6 +190,11 @@ enum DemoMeta {
     "comment_min": 10,
     "comment_max": 1000
   },
+  "auth": {
+    "methods": ["telegram", "email", "phone", "yandex", "vk"],
+    "otp_length": 6,
+    "otp_resend_s": 60
+  },
   "dispute_reasons": {
     "worker": [
       {
