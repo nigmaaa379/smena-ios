@@ -109,6 +109,20 @@ public protocol SmenaAPI: Sendable {
     /// Принять оферту редакции `version` (из `me.offer`).
     func acceptOffer(version: String) async throws -> OfferAcceptance
 
+    // Уведомления и поддержка
+    /// Токен APNs этого устройства (hex): сервер шлёт на него пуши аккаунта.
+    func registerDevice(token: String, environment: PushEnvironment, appVersion: String) async throws -> PushDevice
+    /// Выход или отключение уведомлений: пуши аккаунта на токен больше не идут.
+    func unregisterDevice(token: String) async throws
+    /// Обращения пользователя, новые сверху.
+    func supportTickets(offset: Int, limit: Int) async throws -> SupportTickets
+    /// Обращение с перепиской; открытие отмечает ответ поддержки прочитанным.
+    func supportTicket(id: Int) async throws -> SupportTicket
+    func createSupportTicket(topic: String, message: String, subject: String, bookingId: Int?) async throws -> SupportTicket
+    /// Сообщение в обращение; закрытое обращение открывается снова.
+    func replySupport(id: Int, message: String) async throws -> SupportTicket
+    func closeSupportTicket(id: Int) async throws -> SupportTicket
+
     // Администратор
     func adminStats() async throws -> AdminStats
     func pendingEmployers() async throws -> [AdminUser]
@@ -124,6 +138,12 @@ public protocol SmenaAPI: Sendable {
     func adminTopups(status: TopupStatus) async throws -> [Topup]
     /// Зачислить пополнение: деньги пришли на номинальный счёт; `bankRef` — номер платёжного поручения.
     func confirmTopup(id: Int, bankRef: String) async throws -> Topup
+    /// Обращения в поддержку: `status == nil` — все.
+    func adminSupport(status: SupportStatus?) async throws -> AdminSupportList
+    func adminSupportTicket(id: Int) async throws -> AdminSupportTicket
+    /// Ответ поддержки: придёт пользователю пушем и в Telegram.
+    func adminReplySupport(id: Int, message: String) async throws -> AdminSupportTicket
+    func adminCloseSupport(id: Int) async throws -> AdminSupportTicket
 }
 
 extension SmenaAPI {
@@ -133,6 +153,12 @@ extension SmenaAPI {
     }
 
     public func adminTopups() async throws -> [Topup] { try await adminTopups(status: .awaiting) }
+
+    public func supportTickets() async throws -> SupportTickets { try await supportTickets(offset: 0, limit: 50) }
+
+    public func createSupportTicket(topic: String, message: String) async throws -> SupportTicket {
+        try await createSupportTicket(topic: topic, message: message, subject: "", bookingId: nil)
+    }
 
     /// Опрос входа через бота (без кода).
     public func pollLogin(id: String, secret: String) async throws -> LoginPoll {

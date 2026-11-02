@@ -289,6 +289,69 @@ public final class SmenaClient: SmenaAPI {
         try await send(.post, "/legal/offer/accept", body: ["version": version])
     }
 
+    // MARK: Уведомления и поддержка
+
+    private struct DeviceBody: Encodable {
+        let platform: String
+        let token: String
+        let environment: String
+        let appVersion: String?
+    }
+
+    public func registerDevice(token: String, environment: PushEnvironment, appVersion: String) async throws -> PushDevice {
+        try await send(.post, "/devices", body: DeviceBody(platform: "ios", token: token, environment: environment.rawValue,
+                                                         appVersion: appVersion.isEmpty ? nil : String(appVersion.prefix(40))))
+    }
+
+    public func unregisterDevice(token: String) async throws {
+        _ = try await raw(.delete, "/devices/\(Self.segment(token))", query: [], body: Optional<NoBody>.none,
+                          authorized: true, reportsUnauthorized: false)
+    }
+
+    public func supportTickets(offset: Int, limit: Int) async throws -> SupportTickets {
+        let response = try await raw(.get, "/support/tickets", query: [
+            URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: String(limit)),
+        ])
+        let envelope: ListEnvelope<SupportTicket> = try decodeEnvelope(response)
+        return SupportTickets(items: envelope.data, hasMore: envelope.meta?.hasMore ?? false,
+                              unread: envelope.meta?.unread ?? envelope.data.filter(\.isUnread).count)
+    }
+
+    public func supportTicket(id: Int) async throws -> SupportTicket { try await send(.get, "/support/tickets/\(id)") }
+
+    private struct TicketBody: Encodable {
+        let topic: String
+        let message: String
+        let subject: String?
+        let bookingId: Int?
+    }
+
+    public func createSupportTicket(topic: String, message: String, subject: String, bookingId: Int?) async throws -> SupportTicket {
+        let trimmed = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await send(.post, "/support/tickets", body: TicketBody(topic: topic, message: message,
+                                                                         subject: trimmed.isEmpty ? nil : trimmed, bookingId: bookingId))
+    }
+
+    public func replySupport(id: Int, message: String) async throws -> SupportTicket {
+        try await send(.post, "/support/tickets/\(id)/messages", body: ["message": message])
+    }
+
+    public func closeSupportTicket(id: Int) async throws -> SupportTicket { try await send(.post, "/support/tickets/\(id)/close") }
+
+    public func adminSupport(status: SupportStatus?) async throws -> AdminSupportList {
+        let response = try await raw(.get, "/admin/support", query: [URLQueryItem(name: "status", value: status?.rawValue ?? "all")])
+        let envelope: ListEnvelope<AdminSupportTicket> = try decodeEnvelope(response)
+        return AdminSupportList(items: envelope.data, open: envelope.meta?.open ?? envelope.data.filter { $0.ticket.status == .open }.count)
+    }
+
+    public func adminSupportTicket(id: Int) async throws -> AdminSupportTicket { try await send(.get, "/admin/support/\(id)") }
+
+    public func adminReplySupport(id: Int, message: String) async throws -> AdminSupportTicket {
+        try await send(.post, "/admin/support/\(id)/reply", body: ["message": message])
+    }
+
+    public func adminCloseSupport(id: Int) async throws -> AdminSupportTicket { try await send(.post, "/admin/support/\(id)/close") }
+
     // MARK: Администратор
 
     public func adminStats() async throws -> AdminStats { try await send(.get, "/admin/stats") }
