@@ -53,7 +53,8 @@ extension DemoStore {
         let payer = me.profile?.company.map { InvoicePayer(name: $0.fullName, inn: $0.inn, kpp: $0.kpp.isEmpty ? nil : $0.kpp) }
         return Topup(id: id, number: number, amount: amount, status: .awaiting, createdAt: at,
                      invoice: Invoice(recipient: DemoWallet.recipient, purpose: "Пополнение баланса по счёту \(number). Без НДС",
-                                      payer: payer))
+                                      payer: payer),
+                     documentId: DemoDocuments.invoiceBase + id)
     }
 }
 
@@ -154,6 +155,7 @@ extension DemoAPI {
         try await pause()
         guard try requireProfile().isEmployer else { throw Self.error(403, "forbidden", "Пополнение доступно только компаниям.") }
         guard walletMeta.topups else { throw Self.error(409, "conflict", "Пополнение по счёту пока не подключено.") }
+        try requireOffer()
         if let issue = WalletText.topupIssue(amount, min: walletMeta.topupMin) { try throwIfInvalid(["amount": issue]) }
         if store.wallet.topups.values.filter({ $0.status == .awaiting }).count >= 5 {
             throw Self.error(409, "conflict", "Уже выставлено 5 неоплаченных счетов — оплатите или отмените их.")

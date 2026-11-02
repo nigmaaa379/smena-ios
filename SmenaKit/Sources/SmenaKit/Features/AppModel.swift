@@ -207,6 +207,26 @@ public final class AppModel {
         self.me = me
     }
 
+    /// Пользователь отложил оферту: лист не показывается сам до следующего запуска.
+    public var offerPostponed = false
+
+    /// Показать лист принятия оферты: сервер требует её, а пользователь ещё не принял и не отложил.
+    public var offerPrompt: Bool { phase == .ready && me?.offer?.needsAcceptance == true && !offerPostponed }
+
+    /// Принять текущую редакцию оферты. `true` — принята.
+    @discardableResult
+    public func acceptOffer() async -> Bool {
+        guard let offer = me?.offer else { return false }
+        let api = self.api
+        let version = offer.version
+        guard let result = await attempt({ try await api.acceptOffer(version: version) }, onError: { notice = .error($0) }) else {
+            return false
+        }
+        me?.offer = result.offer
+        notice = Notice("Оферта принята — документ в разделе «Документы».")
+        return true
+    }
+
     /// Тихо обновить профиль (штрафы, рейтинг, блокировка) — без смены экрана при ошибке сети.
     public func refreshMe() async {
         guard phase == .ready, let current = try? await api.me() else { return }

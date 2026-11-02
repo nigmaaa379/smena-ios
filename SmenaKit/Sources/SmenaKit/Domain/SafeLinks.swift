@@ -85,6 +85,48 @@ public enum SafeLinks {
             && nonce.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
     }
 
+    /// Путь страницы оферты на сервере API.
+    public static let offerPath = "/api/v1/legal/offer"
+
+    /// Ссылка на документ: тот же хост и порт, что у API; страница оферты без параметров
+    /// или PDF документа `/api/v1/documents/{id}/pdf?exp=…&sig=…` (подписанная временная ссылка).
+    /// Относительный путь (`/api/v1/…`) дополняется адресом API. Возвращает URL, который можно открыть, или `nil`.
+    public static func documentURL(_ raw: String?, apiBase: URL, allowHTTP: Bool = false) -> URL? {
+        guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              !text.contains(where: { $0.isWhitespace }),
+              let api = URLComponents(url: apiBase, resolvingAgainstBaseURL: false) else { return nil }
+        var absolute = text
+        if text.hasPrefix("/") && !text.hasPrefix("//") {
+            var base = apiBase.absoluteString
+            while base.hasSuffix("/") { base.removeLast() }
+            absolute = base + text
+        }
+        guard let url = URL(string: absolute), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = parts.scheme?.lowercased(), parts.user == nil, parts.password == nil,
+              parts.percentEncodedFragment == nil else { return nil }
+        guard scheme == "https" || (allowHTTP && scheme == "http" && api.scheme?.lowercased() == "http") else { return nil }
+        func normalized(_ host: String?) -> String? {
+            guard var host = host?.lowercased(), !host.isEmpty else { return nil }
+            if host.hasSuffix(".") { host.removeLast() }
+            return host
+        }
+        guard let host = normalized(parts.host), host == normalized(api.host), parts.port == api.port else { return nil }
+        let path = parts.percentEncodedPath
+        if path == offerPath { return parts.percentEncodedQuery == nil ? url : nil }
+        let prefix = "/api/v1/documents/", suffix = "/pdf"
+        guard path.hasPrefix(prefix), path.hasSuffix(suffix), path.count > prefix.count + suffix.count else { return nil }
+        let id = path.dropFirst(prefix.count).dropLast(suffix.count)
+        guard (1...12).contains(id.count), id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        guard let query = parts.percentEncodedQuery else { return nil }
+        let pairs = query.split(separator: "&", omittingEmptySubsequences: false)
+        guard pairs.count == 2, pairs[0].hasPrefix("exp="), pairs[1].hasPrefix("sig=") else { return nil }
+        let exp = pairs[0].dropFirst(4), sig = pairs[1].dropFirst(4)
+        guard (1...12).contains(exp.count), exp.allSatisfy({ $0.isASCII && $0.isNumber }),
+              (16...128).contains(sig.count), sig.allSatisfy({ "0123456789abcdef".contains($0) })
+        else { return nil }
+        return url
+    }
+
     private static func isBotName(_ name: String) -> Bool {
         (3...64).contains(name.count) && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
     }
