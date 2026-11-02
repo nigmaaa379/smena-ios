@@ -120,8 +120,11 @@ public enum Bookability: Sendable, Equatable {
     case notWorker
     /// Пересекается по времени с другой активной записью исполнителя (название той смены).
     case overlaps(String)
+    /// Исполнитель не подтвердил статус самозанятого или ИП; текст — что делать (от сервера).
+    case taxRequired(String)
 
-    public init(shift: Shift, myBooking: BookingRecord?, role: Role?, rules: Rules, now: Date, conflict: Shift? = nil) {
+    public init(shift: Shift, myBooking: BookingRecord?, role: Role?, rules: Rules, now: Date, conflict: Shift? = nil,
+                tax: TaxInfo? = nil) {
         if let myBooking, myBooking.status.isActive || myBooking.status == .completed {
             self = .alreadyBooked(myBooking)
         } else if shift.status == .cancelled {
@@ -133,6 +136,8 @@ public enum Bookability: Sendable, Equatable {
             self = .full
         } else if role != .worker {
             self = .notWorker
+        } else if let tax, !tax.canBook {
+            self = .taxRequired(tax.message.isEmpty ? "Брать смены могут только самозанятые или ИП." : tax.message)
         } else if let conflict {
             self = .overlaps(conflict.title)
         } else {
@@ -156,6 +161,7 @@ public enum Bookability: Sendable, Equatable {
         case .cancelled: "Смена отменена работодателем."
         case .notWorker: "Записываться на смены могут исполнители."
         case .overlaps(let title): "Пересекается с вашей сменой «\(title)»."
+        case .taxRequired(let text): text
         }
     }
 }
