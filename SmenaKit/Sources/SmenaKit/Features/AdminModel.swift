@@ -76,7 +76,9 @@ public final class AdminModel {
 
     /// Блокировка по Telegram ID из поля ввода.
     public func setBlocked(_ blocked: Bool) async {
-        guard let id = Int64(userIdDraft.filter(\.isNumber)), id > 0 else {
+        // Посторонние символы — ошибка ввода, а не повод «подчистить» ID и заблокировать не того пользователя.
+        let raw = userIdDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, raw.allSatisfy({ $0.isASCII && $0.isNumber }), let id = Int64(raw), id > 0 else {
             notice = Notice("Введите Telegram ID пользователя (только цифры).", style: .error)
             return
         }

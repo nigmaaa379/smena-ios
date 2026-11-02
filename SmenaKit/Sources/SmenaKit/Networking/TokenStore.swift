@@ -20,6 +20,7 @@ public actor MemoryTokenStore: TokenStore {
 }
 
 #if canImport(Security)
+import os
 import Security
 
 /// Токен в Keychain: доступен после первой разблокировки, не попадает в резервные копии
@@ -27,6 +28,8 @@ import Security
 public actor KeychainTokenStore: TokenStore {
     private let service: String
     private let account = "session"
+    /// Последний сохранённый токен — если запись в Keychain не удалась, вход всё равно работает до перезапуска.
+    private var memory: SessionToken?
 
     public init(service: String) {
         self.service = service
@@ -46,21 +49,38 @@ public actor KeychainTokenStore: TokenStore {
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return try? SmenaJSON.decoder().decode(SessionToken.self, from: data)
+              let data = item as? Data else { return memory }
+        return (try? SmenaJSON.decoder().decode(SessionToken.self, from: data)) ?? memory
     }
 
+    /// Обновляет запись на месте (без «удалить и добавить»: при сбое добавления токен не теряется)
+    /// и проверяет статус Keychain.
     public func save(_ token: SessionToken) {
+        memory = token
         guard let data = try? SmenaJSON.encoder().encode(token) else { return }
-        SecItemDelete(query as CFDictionary)
-        var item = query
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var item = query
+            item.merge(attributes) { _, new in new }
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
+        if status != errSecSuccess {
+            Self.log.error("Keychain: не удалось сохранить токен, статус \(status, privacy: .public)")
+        }
     }
 
     public func clear() {
-        SecItemDelete(query as CFDictionary)
+        memory = nil
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound {
+            Self.log.error("Keychain: не удалось удалить токен, статус \(status, privacy: .public)")
+        }
     }
+
+    private static let log = Logger(subsystem: "ru.nasmenu.app", category: "keychain")
 }
 #endif
