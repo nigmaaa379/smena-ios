@@ -11,6 +11,8 @@ public final class AdminModel {
     public private(set) var disputes: [AdminDispute] = []
     /// Счета на пополнение баланса, которые ждут поступления денег.
     public private(set) var topups: [Topup] = []
+    /// Сколько обращений в поддержку ждут ответа.
+    public private(set) var supportOpen = 0
     public private(set) var isLoading = false
     public private(set) var errorMessage: String?
     public private(set) var busyIds: Set<String> = []
@@ -41,6 +43,8 @@ public final class AdminModel {
         self.disputes = disputes.items
         // Пополнение по счёту может быть выключено на сервере — панель грузится и без него.
         topups = (try? await api.adminTopups()) ?? []
+        // Старый сервер без поддержки — карточка просто покажет ноль.
+        supportOpen = (try? await api.adminSupport(status: .open))?.open ?? 0
     }
 
     /// Зачислить пополнение: деньги по счёту пришли на номинальный счёт (сверено с выпиской).
