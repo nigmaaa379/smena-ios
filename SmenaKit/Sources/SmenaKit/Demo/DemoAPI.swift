@@ -67,6 +67,7 @@ public actor DemoAPI: SmenaAPI {
             break
         }
         if offerAccepted { store.documents.offerAcceptedAt = DemoDocuments.acceptedEarlier }
+        if role != nil { Self.seedSupport(&store.support, meta: DemoMeta.meta.supportMeta, now: start) }
         self.store = store
     }
 
@@ -191,6 +192,7 @@ public actor DemoAPI: SmenaAPI {
         bookings = bookings.filter { $0.value.workerId != Self.userId }
         shifts = shifts.filter { $0.value.ownerId != Self.userId }
         me = DemoStore.freshMe(userId: Self.userId, now: clock())
+        store.support = DemoSupport()
         signedIn = false
     }
 
