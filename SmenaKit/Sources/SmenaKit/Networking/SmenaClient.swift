@@ -145,6 +145,26 @@ public final class SmenaClient: SmenaAPI {
         try await send(.patch, "/me", body: update)
     }
 
+    public func checkTaxStatus(inn: String?) async throws -> Me {
+        try await send(.post, "/me/tax-check", body: TaxCheckRequest(inn: inn))
+    }
+
+    public func company() async throws -> Company {
+        try await send(.get, "/me/company")
+    }
+
+    public func updateCompany(_ requisites: CompanyRequisites) async throws -> Me {
+        try await send(.put, "/me/company", body: requisites)
+    }
+
+    public func lookupCompany(inn: String) async throws -> CompanyLookup {
+        try await send(.get, "/lookup/company", query: [URLQueryItem(name: "inn", value: inn)])
+    }
+
+    public func lookupBank(bik: String) async throws -> BankLookup {
+        try await send(.get, "/lookup/bank", query: [URLQueryItem(name: "bik", value: bik)])
+    }
+
     public func deleteAccount() async throws {
         _ = try await raw(.delete, "/me")
         await tokens.clear()
@@ -258,6 +278,7 @@ public final class SmenaClient: SmenaAPI {
         case get = "GET"
         case post = "POST"
         case patch = "PATCH"
+        case put = "PUT"
         case delete = "DELETE"
     }
 
