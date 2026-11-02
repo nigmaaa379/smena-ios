@@ -1,13 +1,16 @@
 import SmenaKit
 import SwiftUI
 
-/// Профиль: данные анкеты, город и уведомления, выход и удаление аккаунта.
+/// Профиль: данные анкеты, город и уведомления, способы входа, выход и удаление аккаунта.
 struct ProfileView: View {
     @Environment(AppModel.self) private var app
     @State private var city = ""
     @State private var notifyNew = false
     @State private var showDelete = false
     @State private var showServer = false
+    @State private var showTelegramLink = false
+    @State private var unlinkTarget: Identity?
+    @State private var showUnlink = false
 
     var body: some View {
         NavigationStack {
@@ -20,6 +23,7 @@ struct ProfileView: View {
                         }
                         ProfileReceipt(profile: profile, telegramId: app.me?.telegramId)
                         settings(profile)
+                        loginMethods
                         account
                         documents
                         about
@@ -41,7 +45,81 @@ struct ProfileView: View {
         } message: {
             Text("Анкета, телефон и ИНН будут удалены. Активные записи отменятся. Это нельзя отменить.")
         }
+        .confirmationDialog("Отвязать способ входа?", isPresented: $showUnlink, titleVisibility: .visible,
+                            presenting: unlinkTarget) { identity in
+            Button("Отвязать \(identity.displayTitle)", role: .destructive) {
+                Task { await app.unlink(identity) }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: { identity in
+            Text("Войти через \(identity.displayTitle)\(identity.display.isEmpty ? "" : " (\(identity.display))") больше не получится. Аккаунт и данные останутся.")
+        }
         .sheet(isPresented: $showServer) { ServerSettingsSheet() }
+        .sheet(isPresented: $showTelegramLink) { TelegramLinkSheet(api: app.api) }
+    }
+
+    /// Нет Telegram — бот не сможет присылать уведомления (только у нового сервера с несколькими способами входа).
+    private var lacksTelegram: Bool {
+        guard let me = app.me, me.userId != nil else { return false }
+        return me.telegramId == nil
+    }
+
+    /// Способы, которые можно добавить: включены на сервере и ещё не привязаны.
+    private var addableMethods: [AuthMethod] {
+        guard let me = app.me else { return [] }
+        return app.authMethods.filter { !me.hasIdentity($0) }
+    }
+
+    @ViewBuilder
+    private var loginMethods: some View {
+        let identities = app.me?.loginMethods ?? []
+        if !identities.isEmpty || !addableMethods.isEmpty {
+            PaperCard {
+                sectionTitle("Способы входа")
+                ForEach(identities) { identity in
+                    HStack(spacing: 12) {
+                        Image(systemName: identity.method?.systemImage ?? "key.fill")
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(identity.displayTitle)
+                                .font(.smena(.callout))
+                            if !identity.display.isEmpty {
+                                Text(identity.display)
+                                    .font(.smena(.caption))
+                                    .foregroundStyle(Theme.inkSoft)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer(minLength: 8)
+                        if identity.removable && identities.count > 1 {
+                            Button {
+                                unlinkTarget = identity
+                                showUnlink = true
+                            } label: {
+                                Image(systemName: "xmark.circle")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .foregroundStyle(Theme.inkSoft)
+                            .accessibilityLabel("Отвязать \(identity.displayTitle)")
+                            .accessibilityIdentifier("profile.unlink.\(identity.provider)")
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+                if !addableMethods.isEmpty {
+                    Text("Добавьте запасной способ — войдёте, даже если потеряете доступ к одному из них.")
+                        .font(.smena(.caption))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                    AuthMethodsPanel(methods: addableMethods, linking: true, primary: .outline, secondary: .outline) {
+                        showTelegramLink = true
+                    }
+                }
+            }
+        }
     }
 
     private func syncFromProfile() {
@@ -69,7 +147,8 @@ struct ProfileView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Новые смены в моём городе")
                             .font(.smena(.callout))
-                        Text("Бот пришлёт сообщение в Telegram")
+                        Text(lacksTelegram ? "Привяжите Telegram ниже — сообщения присылает бот"
+                                           : "Бот пришлёт сообщение в Telegram")
                             .font(.smena(.caption))
                             .foregroundStyle(Theme.inkSoft)
                     }
