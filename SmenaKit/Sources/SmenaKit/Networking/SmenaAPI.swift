@@ -34,6 +34,17 @@ public protocol SmenaAPI: Sendable {
     func updateProfile(_ update: ProfileUpdate) async throws -> Me
     func deleteAccount() async throws
 
+    // Налоговый статус и реквизиты
+    /// Проверить статус самозанятого снова; `inn` — исправленный ИНН, пока статус не подтверждён.
+    func checkTaxStatus(inn: String?) async throws -> Me
+    /// Реквизиты своей компании; 404 — ещё не заполнены.
+    func company() async throws -> Company
+    /// Заполнить или обновить реквизиты (ИНН после заполнения не меняется).
+    func updateCompany(_ requisites: CompanyRequisites) async throws -> Me
+    /// Автозаполнение по ИНН из ЕГРЮЛ/ЕГРИП; 503 `lookup_unavailable` — справочник не подключён.
+    func lookupCompany(inn: String) async throws -> CompanyLookup
+    func lookupBank(bik: String) async throws -> BankLookup
+
     // Способы входа аккаунта
     func linkTelegram() async throws -> LoginStart
     func linkOAuth(_ method: AuthMethod) async throws -> OAuthStart
