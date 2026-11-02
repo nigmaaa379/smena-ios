@@ -191,7 +191,13 @@ enum DemoMeta {
     "comment_max": 1000
   },
   "auth": {
-    "methods": ["telegram", "email", "phone", "yandex", "vk"],
+    "methods": [
+      "telegram",
+      "email",
+      "phone",
+      "yandex",
+      "vk"
+    ],
     "otp_length": 6,
     "otp_resend_s": 60
   },
@@ -226,6 +232,57 @@ enum DemoMeta {
       {
         "code": "other",
         "title": "Другое"
+      }
+    ]
+  },
+  "tax": {
+    "forms": [
+      {
+        "code": "npd",
+        "title": "Самозанятый (НПД)"
+      },
+      {
+        "code": "ip",
+        "title": "Индивидуальный предприниматель"
+      }
+    ],
+    "my_tax_url": "https://npd.nalog.ru/app/",
+    "how_to_register": "Оформите статус самозанятого в приложении «Мой налог» — это бесплатно и занимает 5–10 минут."
+  },
+  "company": {
+    "lookup_enabled": true,
+    "legal_forms": [
+      {
+        "code": "ooo",
+        "title": "Юрлицо (ООО, АО)"
+      },
+      {
+        "code": "ip",
+        "title": "Индивидуальный предприниматель"
+      }
+    ],
+    "signatory_bases": [
+      {
+        "code": "charter",
+        "title": "Устав",
+        "forms": [
+          "ooo"
+        ]
+      },
+      {
+        "code": "power_of_attorney",
+        "title": "Доверенность",
+        "forms": [
+          "ooo",
+          "ip"
+        ]
+      },
+      {
+        "code": "egrip",
+        "title": "Запись в ЕГРИП (ИП подписывает сам)",
+        "forms": [
+          "ip"
+        ]
       }
     ]
   }
