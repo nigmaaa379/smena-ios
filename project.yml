@@ -71,6 +71,7 @@ targets:
           NSAllowsLocalNetworking: true
         SmenaAPIBaseURL: $(SMENA_API_BASE_URL)
         SmenaAppleSignIn: $(SMENA_APPLE_SIGN_IN)
+        SmenaPush: $(SMENA_PUSH)
     scheme:
       testTargets:
         - SmenaUITests
