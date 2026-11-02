@@ -7,6 +7,7 @@ struct AdminView: View {
     @FocusState private var idFocused: Bool
     @State private var resolveTarget: AdminDispute?
     @State private var paidTarget: AdminPayout?
+    @State private var topupTarget: Topup?
     @State private var confirmBlock = false
 
     init(api: any SmenaAPI) {
@@ -23,6 +24,7 @@ struct AdminView: View {
                         employersSection
                         disputesSection
                         payoutsSection
+                        topupsSection
                         blockSection
                     } else if let error = model.errorMessage {
                         ErrorState(message: error) { await model.load() }
@@ -50,6 +52,9 @@ struct AdminView: View {
             ResolveDisputeSheet(dispute: dispute) { amount, comment in
                 await model.resolve(dispute, workerAmount: amount, comment: comment)
             }
+        }
+        .sheet(item: $topupTarget) { topup in
+            ConfirmTopupSheet(topup: topup) { ref in await model.confirmTopup(topup, bankRef: ref) }
         }
         // Необратимые действия админа — только после подтверждения.
         .confirmationDialog("Отметить выплату?", isPresented: Binding(get: { paidTarget != nil }, set: { if !$0 { paidTarget = nil } }),
@@ -208,6 +213,40 @@ struct AdminView: View {
         }
     }
 
+    @ViewBuilder
+    private var topupsSection: some View {
+        if !model.topups.isEmpty {
+            SectionHeading(text: "Пополнения по счёту")
+                .padding(.top, 8)
+            ForEach(model.topups) { topup in
+                PaperCard {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Счёт \(topup.number)")
+                            .font(.smena(.headline))
+                        Spacer(minLength: 8)
+                        Text(Format.money(topup.amount))
+                            .font(.smena(.bodyBold))
+                            .marked()
+                    }
+                    if let payer = topup.invoice.payer {
+                        LeaderRow("Плательщик", value: payer.name, systemImage: "building.2")
+                        LeaderRow("ИНН", value: payer.inn, systemImage: "doc.text")
+                    }
+                    LeaderRow("Выставлен", value: Format.dateTime(topup.createdAt), systemImage: "calendar")
+                    Text(topup.invoice.purpose)
+                        .font(.smena(.caption))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button { topupTarget = topup } label: {
+                        Label("Деньги пришли", systemImage: "checkmark.circle.fill")
+                    }
+                    .buttonStyle(.smena(.ink, compact: true))
+                    .disabled(model.isBusy("topup-\(topup.id)"))
+                }
+            }
+        }
+    }
+
     private var blockSection: some View {
         @Bindable var model = model
         return PaperCard {
@@ -360,5 +399,53 @@ private struct ResolveDisputeSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+}
+
+/// Зачисление пополнения: админ сверил поступление по выписке номинального счёта.
+private struct ConfirmTopupSheet: View {
+    let topup: Topup
+    let confirm: @MainActor (String) async -> Bool
+    @State private var bankRef = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private var summary: String {
+        let payer = topup.invoice.payer.map { " от " + $0.name } ?? ""
+        return "Счёт \(topup.number) на \(Format.money(topup.amount))\(payer)."
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(summary)
+                        .font(.smena(.body))
+                        .fixedSize(horizontal: false, vertical: true)
+                    FormField(label: "Платёжное поручение", hint: "Номер и дата из выписки — необязательно") {
+                        TextField("№ 15 от 12.07", text: $bankRef)
+                            .accessibilityIdentifier("topup.bankRef")
+                    }
+                    InfoNote(text: "Зачисляйте, только когда деньги видны в выписке номинального счёта: отменить зачисление нельзя.",
+                             systemImage: "exclamationmark.triangle.fill", tone: .accent)
+                    AsyncButton {
+                        if await confirm(bankRef) { dismiss() }
+                    } label: {
+                        Text("Зачислить \(Format.money(topup.amount))")
+                    }
+                    .buttonStyle(.smena(.ink))
+                    .accessibilityIdentifier("topup.confirm")
+                }
+                .padding(Theme.gutter)
+                .foregroundStyle(Theme.ink)
+            }
+            .background(Theme.paper.ignoresSafeArea())
+            .navigationTitle("Зачисление")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
     }
 }

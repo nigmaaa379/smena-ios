@@ -15,8 +15,8 @@ struct RosterView: View {
     private let onChange: (Shift) -> Void
 
     init(api: any SmenaAPI, shift: Shift, rules: Rules, escrow: EscrowRules = EscrowRules(),
-         onChange: @escaping (Shift) -> Void) {
-        _model = State(initialValue: RosterModel(api: api, shift: shift, rules: rules, escrow: escrow))
+         walletMeta: WalletMeta = WalletMeta(), onChange: @escaping (Shift) -> Void) {
+        _model = State(initialValue: RosterModel(api: api, shift: shift, rules: rules, escrow: escrow, walletMeta: walletMeta))
         self.onChange = onChange
     }
 
@@ -98,7 +98,11 @@ struct RosterView: View {
         if let funding = model.funding {
             FundingCard(funding: funding, shift: model.shift, canPay: model.canPay, isBusy: model.isFunding,
                         autoReleaseH: model.autoReleaseH,
+                        options: funding.status == .unfunded ? model.fundingOptions : [],
+                        selected: model.selectedOption,
+                        select: { model.selectedOptionId = $0.id },
                         pay: { await model.startFunding() },
+                        resume: { await model.continuePayment() },
                         check: { await model.refreshFunding(attempts: 1) })
         }
     }
@@ -251,7 +255,13 @@ private struct FundingCard: View {
     let canPay: Bool
     let isBusy: Bool
     let autoReleaseH: Int
+    /// Чем оплатить: страница оплаты, сохранённые карты, баланс. Один вариант — выбор не показываем.
+    let options: [FundingOption]
+    let selected: FundingOption?
+    let select: (FundingOption) -> Void
     let pay: @MainActor () async -> Void
+    /// Вернуться на страницу уже созданной оплаты.
+    let resume: @MainActor () async -> Void
     let check: @MainActor () async -> Void
 
     var body: some View {
@@ -278,12 +288,24 @@ private struct FundingCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if canPay {
-                AsyncButton(action: pay) {
-                    Label(EscrowText.payButton(funding), systemImage: "creditcard.fill")
+                if options.count > 1 {
+                    optionPicker
                 }
-                .buttonStyle(.smena(.pink))
-                .disabled(isBusy)
-                .accessibilityIdentifier("roster.pay")
+                if funding.status == .pending {
+                    AsyncButton(action: resume) {
+                        Label("Продолжить оплату", systemImage: "creditcard.fill")
+                    }
+                    .buttonStyle(.smena(.pink))
+                    .disabled(isBusy)
+                    .accessibilityIdentifier("roster.pay")
+                } else {
+                    AsyncButton(action: pay) {
+                        Label(EscrowText.payButton(funding), systemImage: selected?.source == .balance ? "banknote.fill" : "creditcard.fill")
+                    }
+                    .buttonStyle(.smena(.pink))
+                    .disabled(isBusy || selected?.enabled == false)
+                    .accessibilityIdentifier("roster.pay")
+                }
                 if funding.status == .pending {
                     AsyncButton(action: check) {
                         Text("Я оплатил — проверить")
@@ -299,5 +321,43 @@ private struct FundingCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("roster.funding")
+    }
+
+    private var optionPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Чем оплатить")
+                .font(.smena(.captionBold))
+                .textCase(.uppercase)
+                .tracking(0.4)
+                .foregroundStyle(Theme.inkSoft)
+            ForEach(options) { option in
+                let isSelected = option.id == selected?.id
+                Button {
+                    select(option)
+                    Haptics.selection()
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option.title)
+                                .font(.smena(.body))
+                            Text(option.subtitle)
+                                .font(.smena(.caption))
+                                .foregroundStyle(option.enabled ? Theme.inkSoft : Theme.negative)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!option.enabled || isBusy)
+                .opacity(option.enabled ? 1 : 0.6)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("roster.option.\(option.id)")
+            }
+        }
     }
 }

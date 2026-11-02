@@ -307,22 +307,6 @@ struct WorkerFeatureTests {
         await mine.rate(completed, score: 4)
         #expect(mine.notice?.style == .error)
     }
-
-    @Test func earningsAndPayoutBank() async throws {
-        let changed = ProfileBox()
-        let model = EarningsModel(api: api) { changed.me = $0 }
-        await model.load()
-        let earnings = try #require(model.earnings)
-        #expect(earnings.pending == 2400 && earnings.paid == 2600 && earnings.completed == 2)
-        #expect(earnings.payoutPhone == "+79781234567" && earnings.recent.count == 2)
-
-        model.bankDraft = "4276 1234 5678 9012"
-        #expect(await !model.saveBank())
-        #expect(model.bankIssue?.contains("номер карты") == true)
-        model.bankDraft = " Т-Банк "
-        #expect(await model.saveBank())
-        #expect(changed.me?.profile?.payoutBank == "Т-Банк" && model.earnings?.payoutBank == "Т-Банк")
-    }
 }
 
 /// Захват значения из `@MainActor`-замыкания в тесте.

@@ -46,7 +46,8 @@ struct EmployerShiftsView: View {
             }
             .navigationDestination(for: Shift.self) { shift in
                 RosterView(api: app.api, shift: shift, rules: app.rules,
-                           escrow: app.meta?.escrowRules ?? EscrowRules()) { updated in
+                           escrow: app.meta?.escrowRules ?? EscrowRules(),
+                           walletMeta: app.meta?.walletMeta ?? WalletMeta()) { updated in
                     model.replace(updated)
                 }
             }

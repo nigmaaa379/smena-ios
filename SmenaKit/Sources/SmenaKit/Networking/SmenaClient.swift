@@ -194,7 +194,16 @@ public final class SmenaClient: SmenaAPI {
     // MARK: Безопасная сделка
 
     public func funding(shiftId: Int) async throws -> FundingState { try await send(.get, "/shifts/\(shiftId)/funding") }
-    public func startFunding(shiftId: Int) async throws -> FundingState { try await send(.post, "/shifts/\(shiftId)/funding") }
+    public func startFunding(shiftId: Int, source: FundingSource, methodId: Int?) async throws -> FundingState {
+        // Без тела — как старые версии приложения: сервер понимает это как оплату на странице партнёра.
+        if source == .checkout && methodId == nil { return try await send(.post, "/shifts/\(shiftId)/funding") }
+        return try await send(.post, "/shifts/\(shiftId)/funding", body: FundingBody(source: source.rawValue, methodId: methodId))
+    }
+
+    private struct FundingBody: Encodable {
+        let source: String
+        let methodId: Int?
+    }
 
     public func openDispute(bookingId: Int, reason: String, comment: String) async throws -> DisputeOpened {
         try await send(.post, "/bookings/\(bookingId)/dispute", body: ["reason": reason, "comment": comment])
@@ -232,6 +241,34 @@ public final class SmenaClient: SmenaAPI {
 
     public func earnings() async throws -> Earnings { try await send(.get, "/me/earnings") }
 
+    // MARK: Кошелёк
+
+    public func wallet() async throws -> Wallet { try await send(.get, "/wallet") }
+
+    public func walletTransactions(offset: Int, limit: Int) async throws -> Page<WalletTransaction> {
+        let response = try await raw(.get, "/wallet/transactions", query: [URLQueryItem(name: "offset", value: String(offset)),
+                                                                           URLQueryItem(name: "limit", value: String(limit))])
+        let envelope: ListEnvelope<WalletTransaction> = try decodeEnvelope(response)
+        return Page(items: envelope.data, hasMore: envelope.meta?.hasMore ?? false, offset: envelope.meta?.offset ?? offset)
+    }
+
+    public func sbpBanks() async throws -> [String] { try await send(.get, "/wallet/sbp-banks") }
+
+    public func addSbpPayout(phone: String, bank: String) async throws -> PaymentMethod {
+        try await send(.post, "/wallet/payout-methods/sbp", body: ["phone": phone, "bank": bank])
+    }
+
+    public func startPayoutCard() async throws -> CardLink { try await send(.post, "/wallet/payout-methods/card") }
+    public func startCardBinding() async throws -> PaymentMethod { try await send(.post, "/wallet/cards") }
+    public func setDefaultMethod(id: Int) async throws -> PaymentMethod { try await send(.post, "/wallet/methods/\(id)/default") }
+
+    public func removeMethod(id: Int) async throws {
+        _ = try await raw(.delete, "/wallet/methods/\(id)")
+    }
+
+    public func createTopup(amount: Int) async throws -> Topup { try await send(.post, "/wallet/topups", body: ["amount": amount]) }
+    public func cancelTopup(id: Int) async throws -> Topup { try await send(.delete, "/wallet/topups/\(id)") }
+
     // MARK: Администратор
 
     public func adminStats() async throws -> AdminStats { try await send(.get, "/admin/stats") }
@@ -265,6 +302,14 @@ public final class SmenaClient: SmenaAPI {
 
     public func resolveDispute(id: Int, workerAmount: Int, comment: String) async throws -> AdminDispute {
         try await send(.post, "/admin/disputes/\(id)/resolve", body: DisputeResolve(workerAmount: workerAmount, comment: comment))
+    }
+
+    public func adminTopups(status: TopupStatus) async throws -> [Topup] {
+        try await send(.get, "/admin/topups", query: [URLQueryItem(name: "status", value: status.rawValue)])
+    }
+
+    public func confirmTopup(id: Int, bankRef: String) async throws -> Topup {
+        try await send(.post, "/admin/topups/\(id)/confirm", body: ["bank_ref": bankRef])
     }
 
     private struct DisputeResolve: Encodable {

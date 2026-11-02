@@ -87,9 +87,17 @@ final class SmenaUITests: XCTestCase {
             app.buttons["Не отменять"].tap()
         }
 
-        app.tabBars.buttons["Заработок"].tap()
-        XCTAssertTrue(element(app, "earnings.summary").waitForExistence(timeout: 10))
-        snapshot("16-earnings")
+        app.tabBars.buttons["Кошелёк"].tap()
+        XCTAssertTrue(element(app, "wallet.summary").waitForExistence(timeout: 10))
+        snapshot("16-wallet")
+        let addSbp = app.buttons["wallet.addSbp"]
+        if addSbp.waitForExistence(timeout: 5) {
+            addSbp.tap()
+            XCTAssertTrue(app.textFields["sbp.phone"].waitForExistence(timeout: 10))
+            sleep(1)
+            snapshot("16-wallet-sbp")
+            app.buttons["Закрыть"].tap()
+        }
 
         app.tabBars.buttons["Профиль"].tap()
         XCTAssertTrue(app.buttons["profile.signOut"].waitForExistence(timeout: 10))
@@ -144,6 +152,11 @@ final class SmenaUITests: XCTestCase {
         snapshot("25-shift-funded")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(publish.waitForExistence(timeout: 10))
+
+        app.tabBars.buttons["Кошелёк"].tap()
+        XCTAssertTrue(element(app, "wallet.balance").waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("26-wallet-employer")
     }
 
     func testRegistration() {
@@ -187,9 +200,9 @@ final class SmenaUITests: XCTestCase {
         sleep(1)
         snapshot("41-detail-dark-large")
         app.navigationBars["Смена"].buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.tabBars.buttons["Заработок"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Заработок"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Кошелёк"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Кошелёк"].tap()
         sleep(1)
-        snapshot("42-earnings-dark-large")
+        snapshot("42-wallet-dark-large")
     }
 }

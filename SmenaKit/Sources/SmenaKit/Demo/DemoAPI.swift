@@ -60,6 +60,7 @@ public actor DemoAPI: SmenaAPI {
             store.applyEmployer(
                 requisites: DemoStore.demoCompany(inn: "7707083893", name: "ООО «Южный склад»", signatory: "Олег Савченко"),
                 contact: "Олег Савченко", phone: "+79787654321", city: "Симферополь", now: start)
+            store.seedEmployerWallet(now: start)
         case nil:
             break
         }
