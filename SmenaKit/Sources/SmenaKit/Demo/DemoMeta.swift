@@ -291,6 +291,11 @@ enum DemoMeta {
     "topups": true,
     "topup_min": 1000,
     "sbp": true
+  },
+  "documents": {
+    "offer_version": "2026-11-01",
+    "offer_url": "/api/v1/legal/offer",
+    "offer_required": true
   }
 }
 """#
