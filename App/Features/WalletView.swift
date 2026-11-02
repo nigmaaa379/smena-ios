@@ -70,7 +70,7 @@ struct WalletView: View {
             SbpSheet(model: model)
         }
         .sheet(item: $model.openedTopup) { topup in
-            TopupSheet(topup: topup) { await model.cancelTopup(topup) }
+            TopupSheet(topup: topup, openPDF: { await model.openInvoicePDF(topup) }) { await model.cancelTopup(topup) }
         }
         .confirmationDialog(methodTarget?.title ?? "", isPresented: Binding(get: { methodTarget != nil },
                                                                            set: { if !$0 { methodTarget = nil } }),
@@ -416,6 +416,7 @@ private struct SbpSheet: View {
 /// Счёт на пополнение: реквизиты, назначение платежа, копирование, отмена.
 private struct TopupSheet: View {
     let topup: Topup
+    let openPDF: @MainActor () async -> Void
     let cancel: @MainActor () async -> Void
     @State private var copied = false
     @Environment(\.dismiss) private var dismiss
@@ -452,6 +453,15 @@ private struct TopupSheet: View {
                             .textSelection(.enabled)
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if topup.documentId != nil {
+                        AsyncButton {
+                            await openPDF()
+                        } label: {
+                            Label("Счёт в PDF", systemImage: "arrow.down.doc")
+                        }
+                        .buttonStyle(.smena(.outline))
+                        .accessibilityIdentifier("topup.pdf")
                     }
                     if topup.status == .awaiting {
                         Button {

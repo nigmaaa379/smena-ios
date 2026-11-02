@@ -54,6 +54,9 @@ enum AppEnvironment {
     /// `-SmenaOfflineLogin` — экран входа без сервера (демо-API без сессии), для скриншотов.
     static var isOfflineLogin: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaOfflineLogin") }
 
+    /// `-SmenaOfferPending` — демо, где оферта ещё не принята (лист принятия, скриншоты).
+    static var isOfferPending: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaOfferPending") }
+
     /// Сигнал «сессия истекла» от клиента API к `AppModel` (общий для всех серверов).
     @MainActor static let relay = SessionRelay()
 
@@ -62,7 +65,7 @@ enum AppEnvironment {
         let latency: Duration = isUITesting ? .zero : .milliseconds(350)
         let live: any SmenaAPI = isOfflineLogin ? DemoAPI(latency: latency) : makeClient(serverURL)
         return AppModel(api: live, relay: relay, appleSignIn: appleSignInEnabled, allowAnyOAuthHost: isDebugBuild) { role in
-            DemoAPI(registeredAs: role, latency: latency)
+            DemoAPI(registeredAs: role, latency: latency, offerAccepted: !isOfferPending)
         }
     }
 
