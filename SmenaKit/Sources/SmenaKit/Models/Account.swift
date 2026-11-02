@@ -21,9 +21,12 @@ public struct Me: Codable, Sendable, Equatable {
     public var offer: OfferStatus?
     /// Сколько актов ждут подписи пользователя.
     public var documentsAwaiting: Int?
+    /// Обращения в поддержку с непрочитанным ответом.
+    public var supportUnread: Int?
 
     public init(userId: Int64? = nil, telegramId: Int64? = nil, isAdmin: Bool, registered: Bool, profile: Profile?,
-                identities: [Identity]? = nil, prefill: Prefill? = nil, offer: OfferStatus? = nil, documentsAwaiting: Int? = nil) {
+                identities: [Identity]? = nil, prefill: Prefill? = nil, offer: OfferStatus? = nil, documentsAwaiting: Int? = nil,
+                supportUnread: Int? = nil) {
         self.userId = userId
         self.telegramId = telegramId
         self.isAdmin = isAdmin
@@ -33,6 +36,7 @@ public struct Me: Codable, Sendable, Equatable {
         self.prefill = prefill
         self.offer = offer
         self.documentsAwaiting = documentsAwaiting
+        self.supportUnread = supportUnread
     }
 
     /// Стабильный идентификатор аккаунта (для старого сервера — Telegram ID).
