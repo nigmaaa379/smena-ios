@@ -27,8 +27,9 @@ struct EscrowTests {
         let paid = try await employer.startFunding(shiftId: shift.id)
         #expect(paid.funding.status == .funded && paid.shift.isFunded && paid.funding.paidAt != nil)
         #expect(try await employer.funding(shiftId: shift.id).funding.status == .funded)
-        // Повторная оплата ничего не меняет.
-        #expect(try await employer.startFunding(shiftId: shift.id).funding.status == .funded)
+        // Повторная оплата отклоняется: смена уже оплачена.
+        await #expect(throws: APIError.self) { _ = try await employer.startFunding(shiftId: shift.id) }
+        #expect(try await employer.funding(shiftId: shift.id).funding.status == .funded)
     }
 
     @Test func workerSeesGuaranteedPayAndAutoPayout() async throws {
