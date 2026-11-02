@@ -40,6 +40,11 @@ enum AppEnvironment {
         (Bundle.main.object(forInfoDictionaryKey: "SmenaAppleSignIn") as? String)?.uppercased() == "YES"
     }
 
+    /// Пуш-уведомления включены в сборке (`SMENA_PUSH = YES` в xcconfig и возможность Push Notifications в подписи).
+    static var pushEnabled: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "SmenaPush") as? String)?.uppercased() == "YES"
+    }
+
     /// Отладочная сборка: тестовый сервер может сам изображать страницу Яндекс ID / VK ID.
     static var isDebugBuild: Bool {
         #if DEBUG
@@ -64,7 +69,8 @@ enum AppEnvironment {
     static func makeAppModel() -> AppModel {
         let latency: Duration = isUITesting ? .zero : .milliseconds(350)
         let live: any SmenaAPI = isOfflineLogin ? DemoAPI(latency: latency) : makeClient(serverURL)
-        return AppModel(api: live, relay: relay, appleSignIn: appleSignInEnabled, allowAnyOAuthHost: isDebugBuild) { role in
+        return AppModel(api: live, relay: relay, appleSignIn: appleSignInEnabled, allowAnyOAuthHost: isDebugBuild,
+                        pushEnvironment: isDebugBuild ? .sandbox : .production, appVersion: appVersion) { role in
             DemoAPI(registeredAs: role, latency: latency, offerAccepted: !isOfferPending)
         }
     }

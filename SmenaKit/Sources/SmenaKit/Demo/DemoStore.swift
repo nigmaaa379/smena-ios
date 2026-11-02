@@ -45,6 +45,8 @@ struct DemoStore {
     var wallet = DemoWallet()
     /// Принятие оферты и подписанные акты.
     var documents = DemoDocuments()
+    /// Обращения в поддержку и токены устройств.
+    var support = DemoSupport()
     private var nextId = 100
 
     static let noBank = "Исполнитель не указал банк для выплаты по СБП"

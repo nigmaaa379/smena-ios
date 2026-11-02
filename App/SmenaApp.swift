@@ -3,12 +3,13 @@ import SwiftUI
 
 @main
 struct SmenaApp: App {
-    @State private var app: AppModel
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     init() {
         Theme.configureAppearance()
-        _app = State(initialValue: AppEnvironment.makeAppModel())
     }
+
+    private var app: AppModel { delegate.app }
 
     /// `-SmenaDark` — тёмная тема для скриншотов UI-тестов.
     private static var forcedColorScheme: ColorScheme? {
@@ -18,6 +19,7 @@ struct SmenaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .modifier(PushRegistration(delegate: delegate))
                 .environment(app)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
                 .preferredColorScheme(Self.forcedColorScheme)
@@ -25,6 +27,20 @@ struct SmenaApp: App {
                 .onOpenURL { url in
                     Task { await app.handleAuthRedirect(url) }
                 }
+        }
+    }
+}
+
+/// Пуши: разрешение спрашиваем после входа, токен отправляем на сервер.
+private struct PushRegistration: ViewModifier {
+    let delegate: AppDelegate
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.task(id: app.phase == .ready) {
+            guard app.phase == .ready else { return }
+            await delegate.requestPushIfNeeded()
+            await app.registerPush()
         }
     }
 }

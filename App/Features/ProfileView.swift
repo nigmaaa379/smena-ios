@@ -13,6 +13,7 @@ struct ProfileView: View {
     @State private var showUnlink = false
     @State private var showDocuments = false
     @State private var showOffer = false
+    @State private var showSupport = false
 
     var body: some View {
         NavigationStack {
@@ -27,6 +28,7 @@ struct ProfileView: View {
                         if profile.isWorker, let tax = profile.tax { TaxCard(tax: tax) }
                         if profile.isEmployer { CompanyCard(company: profile.company) }
                         documentsCard(profile)
+                        supportCard
                         settings(profile)
                         loginMethods
                         account
@@ -43,6 +45,9 @@ struct ProfileView: View {
             .onChange(of: app.profile) { syncFromProfile() }
             .navigationDestination(isPresented: $showDocuments) {
                 DocumentsView(api: app.api, apiBase: AppEnvironment.serverURL) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showSupport) {
+                SupportView(api: app.api) { await app.refreshMe() }
             }
         }
         .confirmationDialog("Удалить аккаунт?", isPresented: $showDelete, titleVisibility: .visible) {
@@ -104,6 +109,30 @@ struct ProfileView: View {
             }
             .buttonStyle(.smena(.outline, compact: true))
             .accessibilityIdentifier("profile.documents")
+        }
+    }
+
+    /// Поддержка: обращения и ответы (ответ приходит пушем и в Telegram).
+    private var supportCard: some View {
+        PaperCard {
+            sectionTitle("Поддержка")
+            if let unread = app.me?.supportUnread, unread > 0 {
+                LeaderRow(label: "Новые ответы", systemImage: "bubble.left.fill") {
+                    Text(Format.count(unread, "ответ", "ответа", "ответов")).marked()
+                }
+                .accessibilityIdentifier("profile.supportUnread")
+            }
+            Text("Вопрос по оплате, смене или документам — напишите, ответ придёт уведомлением.")
+                .font(.smena(.caption))
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showSupport = true
+            } label: {
+                Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.support")
         }
     }
 

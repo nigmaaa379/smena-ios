@@ -238,6 +238,73 @@ final class SmenaUITests: XCTestCase {
         snapshot("56-documents-acts")
     }
 
+    private func scrollTo(_ app: XCUIApplication, _ target: XCUIElement) {
+        for _ in 0..<6 where !(target.exists && target.isHittable) { app.swipeUp() }
+    }
+
+    func testSupport() {
+        let app = launch(["-SmenaDemo", "worker"])
+        XCTAssertTrue(app.tabBars.buttons["Профиль"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Профиль"].tap()
+        let support = app.buttons["profile.support"]
+        XCTAssertTrue(support.waitForExistence(timeout: 10))
+        scrollTo(app, support)
+        sleep(1)
+        snapshot("60-profile-support")
+        support.tap()
+
+        XCTAssertTrue(app.navigationBars["Поддержка"].waitForExistence(timeout: 10))
+        let rows = app.buttons.matching(identifier: "support.row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("61-support-list")
+        rows.firstMatch.tap()
+        let composer = element(app, "support.composer")
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("62-support-ticket")
+        composer.tap()
+        composer.typeText("Спасибо, деньги пришли!")
+        app.buttons["support.send"].tap()
+        let sent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Спасибо, деньги пришли!")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("63-support-replied")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let create = app.buttons["support.new"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let topic = app.buttons["support.topic.documents"]
+        XCTAssertTrue(topic.waitForExistence(timeout: 10))
+        topic.tap()
+        let message = element(app, "support.message.field")
+        message.tap()
+        message.typeText("Не открывается акт в PDF по смене в субботу")
+        sleep(1)
+        snapshot("64-support-new")
+        let submit = app.buttons["support.submit"]
+        scrollTo(app, submit)
+        submit.tap()
+        XCTAssertTrue(app.navigationBars["Обращение № 3"].waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("65-support-created")
+
+        if app.tabBars.buttons["Админ"].exists {
+            app.tabBars.buttons["Админ"].tap()
+            let open = app.buttons["admin.support"]
+            XCTAssertTrue(open.waitForExistence(timeout: 10))
+            open.tap()
+            XCTAssertTrue(app.navigationBars["Обращения"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons.matching(identifier: "support.row").firstMatch.waitForExistence(timeout: 10))
+            sleep(1)
+            snapshot("66-admin-support")
+            app.buttons["support.filter.all"].tap()
+            sleep(1)
+            snapshot("67-admin-support-all")
+        }
+    }
+
     func testDarkModeAndLargeText() {
         let app = launch(["-SmenaDemo", "worker", "-SmenaDark",
                           "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])

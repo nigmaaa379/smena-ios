@@ -20,11 +20,14 @@ public struct Meta: Codable, Sendable, Equatable {
     public var wallet: WalletMeta?
     /// Оферта и документы (нет у старых версий сервера).
     public var documents: DocumentsMeta?
+    /// Поддержка и пуши (нет у старых версий сервера).
+    public var support: SupportMeta?
+    public var push: PushMeta?
 
     public init(regions: [Region], categories: [ShiftCategory], rules: Rules, consentText: String,
                 timezone: String, botUsername: String, escrow: EscrowRules? = nil, disputeReasons: DisputeReasons? = nil,
                 auth: AuthSettings? = nil, tax: TaxMeta? = nil, company: CompanyMeta? = nil,
-                wallet: WalletMeta? = nil, documents: DocumentsMeta? = nil) {
+                wallet: WalletMeta? = nil, documents: DocumentsMeta? = nil, support: SupportMeta? = nil, push: PushMeta? = nil) {
         self.regions = regions
         self.categories = categories
         self.rules = rules
@@ -38,6 +41,8 @@ public struct Meta: Codable, Sendable, Equatable {
         self.company = company
         self.wallet = wallet
         self.documents = documents
+        self.support = support
+        self.push = push
     }
 
     /// `bot_username` может быть `null`, если бот на сервере не настроен.
@@ -56,7 +61,11 @@ public struct Meta: Codable, Sendable, Equatable {
         company = try c.decodeIfPresent(CompanyMeta.self, forKey: .company)
         wallet = try c.decodeIfPresent(WalletMeta.self, forKey: .wallet)
         documents = try c.decodeIfPresent(DocumentsMeta.self, forKey: .documents)
+        support = try c.decodeIfPresent(SupportMeta.self, forKey: .support)
+        push = try c.decodeIfPresent(PushMeta.self, forKey: .push)
     }
+
+    public var supportMeta: SupportMeta { support ?? SupportMeta() }
 
     public var taxMeta: TaxMeta { tax ?? TaxMeta() }
     public var companyMeta: CompanyMeta { company ?? CompanyMeta() }

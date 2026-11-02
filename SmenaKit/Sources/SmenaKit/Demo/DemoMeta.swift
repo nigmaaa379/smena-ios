@@ -296,7 +296,20 @@ enum DemoMeta {
     "offer_version": "2026-11-01",
     "offer_url": "/api/v1/legal/offer",
     "offer_required": true
-  }
+  },
+  "support": {
+    "topics": [
+      {"code": "payment", "title": "Оплата и выплаты"},
+      {"code": "shift", "title": "Смена и запись"},
+      {"code": "documents", "title": "Документы"},
+      {"code": "account", "title": "Аккаунт и вход"},
+      {"code": "other", "title": "Другое"}
+    ],
+    "message_min": 10,
+    "message_max": 2000,
+    "contact": "help@nasmenu.ru"
+  },
+  "push": {"ios": false, "android": false}
 }
 """#
 

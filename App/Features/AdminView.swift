@@ -9,8 +9,11 @@ struct AdminView: View {
     @State private var paidTarget: AdminPayout?
     @State private var topupTarget: Topup?
     @State private var confirmBlock = false
+    @State private var showSupport = false
+    private let api: any SmenaAPI
 
     init(api: any SmenaAPI) {
+        self.api = api
         _model = State(initialValue: AdminModel(api: api))
     }
 
@@ -21,6 +24,7 @@ struct AdminView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if let stats = model.stats {
                         StatsReceipt(stats: stats)
+                        supportSection
                         employersSection
                         disputesSection
                         payoutsSection
@@ -40,6 +44,9 @@ struct AdminView: View {
             .groundBackground()
             .navigationTitle("Админ")
             .task { await model.load() }
+            .navigationDestination(isPresented: $showSupport) {
+                SupportView(api: api, admin: true)
+            }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -69,6 +76,30 @@ struct AdminView: View {
             Button("Не блокировать", role: .cancel) {}
         } message: {
             Text("Telegram ID \(model.userIdDraft). Активные записи пользователя будут отменены.")
+        }
+    }
+
+    /// Обращения в поддержку: сколько ждут ответа, переход к списку и переписке.
+    private var supportSection: some View {
+        PaperCard {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Обращения в поддержку")
+                    .font(.smena(.headline))
+                Spacer(minLength: 8)
+                if model.supportOpen > 0 {
+                    Text(Format.count(model.supportOpen, "ждёт", "ждут", "ждут")).marked()
+                }
+            }
+            Text(model.supportOpen > 0 ? "Ответ придёт пользователю пушем и в Telegram." : "Все обращения отвечены.")
+                .font(.smena(.caption))
+                .foregroundStyle(Theme.inkSoft)
+            Button {
+                showSupport = true
+            } label: {
+                Label("Открыть обращения", systemImage: "bubble.left.and.bubble.right")
+            }
+            .buttonStyle(.smena(.ink, compact: true))
+            .accessibilityIdentifier("admin.support")
         }
     }
 

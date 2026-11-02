@@ -38,6 +38,7 @@ extension DemoAPI {
     /// `me` с офертой и счётчиком актов на подпись — как отдаёт сервер.
     func meView() -> Me {
         var view = me
+        view.supportUnread = supportUnread
         guard view.profile != nil else { return view }
         view.offer = offerStatus()
         view.documentsAwaiting = allDocuments().filter(\.isSignable).count

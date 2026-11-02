@@ -30,6 +30,15 @@ public final class AppModel {
     /// Идёт обмен кода после возврата из браузера или входа через Apple.
     public private(set) var isFinishingSignIn = false
 
+    /// Токен APNs этого устройства (hex) — приходит от системы после разрешения уведомлений.
+    public private(set) var pushToken: String?
+    /// Сколько пушей пришло, пока приложение открыто: экраны по нему обновляют данные.
+    public private(set) var pushCount = 0
+    /// Токен, уже отправленный на текущий сервер для текущей сессии.
+    private var registeredPush: String?
+    private let pushEnvironment: PushEnvironment
+    private let appVersion: String
+
     public let now: @Sendable () -> Date
     private var liveAPI: any SmenaAPI
     private let makeDemoAPI: @Sendable (Role?) -> any SmenaAPI
@@ -39,10 +48,15 @@ public final class AppModel {
     /// - Parameters:
     ///   - appleSignIn: сборка подписана с Sign in with Apple (`SmenaAppleSignIn` в Info.plist).
     ///   - allowAnyOAuthHost: отладочная сборка — страница входа провайдера может быть на тестовом сервере.
+    ///   - pushEnvironment: отладочная сборка получает токены песочницы APNs.
+    ///   - appVersion: версия приложения — сервер хранит её рядом с токеном.
     ///   - makeDemoAPI: демо-сервер; роль — сразу зарегистрированный пользователь (для UI-тестов).
     public init(api: any SmenaAPI, relay: SessionRelay? = nil, now: @escaping @Sendable () -> Date = Date.init,
                 appleSignIn: Bool = false, allowAnyOAuthHost: Bool = false,
+                pushEnvironment: PushEnvironment = .production, appVersion: String = "",
                 makeDemoAPI: @escaping @Sendable (Role?) -> any SmenaAPI) {
+        self.pushEnvironment = pushEnvironment
+        self.appVersion = appVersion
         liveAPI = api
         self.api = api
         self.now = now
@@ -91,6 +105,7 @@ public final class AppModel {
             let current = try await api.me()
             me = current
             phase = current.registered ? .ready : .registration
+            await registerPush()
         } catch is CancellationError {
             return
         } catch let error as APIError where error.isUnauthorized {
@@ -260,7 +275,35 @@ public final class AppModel {
         return true
     }
 
+    // MARK: Пуш-уведомления
+
+    /// Система выдала токен APNs: сохранить и отправить на сервер, если пользователь вошёл.
+    public func receivedPushToken(_ token: String) async {
+        pushToken = token
+        await registerPush()
+    }
+
+    /// Отправить токен на сервер (один раз на сессию). Ошибку не показывать — повторим при следующем запуске.
+    public func registerPush() async {
+        guard phase == .ready, let token = pushToken, registeredPush != token else { return }
+        let api = self.api, environment = pushEnvironment, version = appVersion
+        if (try? await api.registerDevice(token: token, environment: environment, appVersion: version)) != nil {
+            registeredPush = token
+        }
+    }
+
+    /// Пришёл пуш, пока приложение открыто: обновить профиль (счётчики) и открытые экраны.
+    public func pushReceived() async {
+        pushCount += 1
+        await refreshMe()
+    }
+
     public func signOut() async {
+        if let token = registeredPush {
+            registeredPush = nil
+            let api = self.api
+            try? await api.unregisterDevice(token: token)   // пуши этому устройству больше не нужны
+        }
         await api.logout()
         me = nil
         pendingOAuth = nil
@@ -277,6 +320,7 @@ public final class AppModel {
     public func deleteAccount() async -> Bool {
         let done: Void? = await attempt({ try await api.deleteAccount() }) { notice = .error($0) }
         guard done != nil else { return false }
+        registeredPush = nil   // сервер удалил устройства вместе с аккаунтом
         await signOut()
         notice = Notice("Аккаунт и персональные данные удалены.", style: .info)
         return true
@@ -284,6 +328,7 @@ public final class AppModel {
 
     /// Демо-режим: приложение работает на данных в памяти, без Telegram и сервера.
     public func enterDemo(as role: Role? = nil) async {
+        registeredPush = nil
         api = makeDemoAPI(role)
         isDemo = true
         meta = nil
@@ -296,6 +341,7 @@ public final class AppModel {
     /// Подключение к другому серверу API (настройка для своего сервера бота).
     public func switchServer(to api: any SmenaAPI) async {
         await self.api.logout()
+        registeredPush = nil
         liveAPI = api
         self.api = api
         isDemo = false
@@ -315,6 +361,7 @@ public final class AppModel {
 
     func sessionExpired() {
         guard !isDemo, phase == .ready || phase == .registration else { return }
+        registeredPush = nil
         me = nil
         phase = .signedOut
         notice = Notice("Сессия истекла — войдите снова.", style: .info)
