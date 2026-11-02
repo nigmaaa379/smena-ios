@@ -9,6 +9,8 @@ public final class AdminModel {
     public private(set) var payouts = PendingPayouts(items: [], count: 0, total: 0)
     /// Открытые споры: деньги по записи заморожены до решения.
     public private(set) var disputes: [AdminDispute] = []
+    /// Счета на пополнение баланса, которые ждут поступления денег.
+    public private(set) var topups: [Topup] = []
     public private(set) var isLoading = false
     public private(set) var errorMessage: String?
     public private(set) var busyIds: Set<String> = []
@@ -37,6 +39,20 @@ public final class AdminModel {
         self.employers = employers
         self.payouts = payouts
         self.disputes = disputes.items
+        // Пополнение по счёту может быть выключено на сервере — панель грузится и без него.
+        topups = (try? await api.adminTopups()) ?? []
+    }
+
+    /// Зачислить пополнение: деньги по счёту пришли на номинальный счёт (сверено с выпиской).
+    @discardableResult
+    public func confirmTopup(_ topup: Topup, bankRef: String) async -> Bool {
+        let ref = bankRef.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let paid = await perform("topup-\(topup.id)", { try await self.api.confirmTopup(id: topup.id, bankRef: ref) }) else {
+            return false
+        }
+        topups.removeAll { $0.id == topup.id }
+        notice = Notice("Счёт \(paid.number): \(Format.money(paid.amount)) зачислено на баланс компании.")
+        return true
     }
 
     /// Решение спора: сколько из оплаты смены получает исполнитель, остальное вернётся работодателю.

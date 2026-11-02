@@ -61,6 +61,30 @@ public enum SafeLinks {
         return scheme == "https" && parts.port == nil && oauthHosts.contains(host)
     }
 
+    /// Путь страницы ввода карты для выплат на сервере API.
+    public static let cardFormPath = "/api/v1/wallet/card-form/"
+
+    /// Страница ввода карты для выплат: тот же хост и порт, что у API (`apiBase`), путь `cardFormPath`.
+    /// HTTP допускается, только если сам API по HTTP (`allowHTTP` — отладочные сборки с сервером в локальной сети).
+    public static func isCardFormURL(_ url: URL?, apiBase: URL, allowHTTP: Bool = false) -> Bool {
+        guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let api = URLComponents(url: apiBase, resolvingAgainstBaseURL: false),
+              let scheme = parts.scheme?.lowercased(), parts.user == nil, parts.password == nil,
+              parts.percentEncodedQuery == nil, parts.percentEncodedFragment == nil else { return false }
+        guard scheme == "https" || (allowHTTP && scheme == "http" && api.scheme?.lowercased() == "http") else { return false }
+        func normalized(_ host: String?) -> String? {
+            guard var host = host?.lowercased(), !host.isEmpty else { return nil }
+            if host.hasSuffix(".") { host.removeLast() }
+            return host
+        }
+        guard let host = normalized(parts.host), host == normalized(api.host), parts.port == api.port else { return false }
+        let path = parts.percentEncodedPath
+        guard path.hasPrefix(cardFormPath) else { return false }
+        let nonce = path.dropFirst(cardFormPath.count)
+        return (16...128).contains(nonce.count)
+            && nonce.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
+    }
+
     private static func isBotName(_ name: String) -> Bool {
         (3...64).contains(name.count) && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
     }
