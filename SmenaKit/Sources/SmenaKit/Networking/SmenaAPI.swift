@@ -64,8 +64,9 @@ public protocol SmenaAPI: Sendable {
     // Безопасная сделка
     /// Статус предоплаты смены (только владелец).
     func funding(shiftId: Int) async throws -> FundingState
-    /// Создаёт платёж или возвращает уже созданный — с `confirmationUrl` для оплаты.
-    func startFunding(shiftId: Int) async throws -> FundingState
+    /// Оплатить смену: на странице оплаты (`checkout`, повторный вызов возвращает ту же ссылку), сохранённой картой
+    /// (`card`, нужен `methodId`) или с баланса компании (`balance`). 409 — уже оплачена или не хватает денег.
+    func startFunding(shiftId: Int, source: FundingSource, methodId: Int?) async throws -> FundingState
     /// Открывает спор по записи: оплата замораживается до решения поддержки.
     func openDispute(bookingId: Int, reason: String, comment: String) async throws -> DisputeOpened
 
@@ -80,6 +81,23 @@ public protocol SmenaAPI: Sendable {
     func rate(bookingId: Int, score: Int) async throws -> RatingResult
     func earnings() async throws -> Earnings
 
+    // Кошелёк
+    /// Исполнитель — выплаты и способы выплат; компания — баланс, карты и счета.
+    func wallet() async throws -> Wallet
+    func walletTransactions(offset: Int, limit: Int) async throws -> Page<WalletTransaction>
+    /// Банки — участники СБП для выплат по номеру телефона.
+    func sbpBanks() async throws -> [String]
+    func addSbpPayout(phone: String, bank: String) async throws -> PaymentMethod
+    /// Карта для выплат: страница ввода карты на сервере API (`url`); в демо карта сохраняется сразу.
+    func startPayoutCard() async throws -> CardLink
+    /// Привязать карту компании: подтверждение на странице платёжного партнёра (`confirmationUrl`).
+    func startCardBinding() async throws -> PaymentMethod
+    func setDefaultMethod(id: Int) async throws -> PaymentMethod
+    func removeMethod(id: Int) async throws
+    /// Выставить счёт на пополнение баланса компании.
+    func createTopup(amount: Int) async throws -> Topup
+    func cancelTopup(id: Int) async throws -> Topup
+
     // Администратор
     func adminStats() async throws -> AdminStats
     func pendingEmployers() async throws -> [AdminUser]
@@ -91,9 +109,20 @@ public protocol SmenaAPI: Sendable {
     func adminDisputes(scope: DisputeScope) async throws -> AdminDisputes
     /// Решает спор: `workerAmount` уходит исполнителю, остаток возвращается работодателю.
     func resolveDispute(id: Int, workerAmount: Int, comment: String) async throws -> AdminDispute
+    /// Счета на пополнение баланса компаний.
+    func adminTopups(status: TopupStatus) async throws -> [Topup]
+    /// Зачислить пополнение: деньги пришли на номинальный счёт; `bankRef` — номер платёжного поручения.
+    func confirmTopup(id: Int, bankRef: String) async throws -> Topup
 }
 
 extension SmenaAPI {
+    /// Оплата на странице платёжного партнёра.
+    public func startFunding(shiftId: Int) async throws -> FundingState {
+        try await startFunding(shiftId: shiftId, source: .checkout, methodId: nil)
+    }
+
+    public func adminTopups() async throws -> [Topup] { try await adminTopups(status: .awaiting) }
+
     /// Опрос входа через бота (без кода).
     public func pollLogin(id: String, secret: String) async throws -> LoginPoll {
         try await pollLogin(id: id, secret: secret, code: nil)
