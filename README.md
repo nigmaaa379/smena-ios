@@ -57,6 +57,17 @@ open Smena.xcodeproj
 (и `Debug.xcconfig` для отладки на телефоне) — подключится `App/Config/Smena.entitlements`.
 На сервере — `APPLE_AUDIENCES=ru.nasmenu.app`.
 
+**Пуш-уведомления** дублируют все уведомления бота (запись, отметки, оплата, документы, ответы поддержки) —
+и для аккаунтов без Telegram. Выключены по умолчанию: включите Push Notifications у App ID `ru.nasmenu.app`
+(платный аккаунт), поставьте `SMENA_PUSH = YES` в `App/Config/*.xcconfig` — подключится entitlement
+`aps-environment` (отладка — `development`, релиз — `production`; вместе с Apple — `SmenaApplePush.entitlements`).
+После входа приложение спрашивает разрешение, отправляет токен APNs на `POST /api/v1/devices`
+(отладочная сборка — с `environment: sandbox`), при выходе отзывает его. Сервер шлёт пуши ключом `.p8`:
+`APNS_KEY_PATH`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC=ru.nasmenu.app`.
+
+**Поддержка** — «Профиль» → «Поддержка»: обращение с темой, переписка, закрытие; ответ приходит пушем и в Telegram.
+Администратор отвечает во вкладке «Админ» → «Обращения» (или ответом на сообщение бота «🆘 Обращение №N»).
+
 ### Демо-режим
 
 На экране входа — «Посмотреть демо»: исполнитель, компания или регистрация с нуля. Данные выдуманные,
