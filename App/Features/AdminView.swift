@@ -6,6 +6,8 @@ struct AdminView: View {
     @State private var model: AdminModel
     @FocusState private var idFocused: Bool
     @State private var resolveTarget: AdminDispute?
+    @State private var paidTarget: AdminPayout?
+    @State private var confirmBlock = false
 
     init(api: any SmenaAPI) {
         _model = State(initialValue: AdminModel(api: api))
@@ -48,6 +50,20 @@ struct AdminView: View {
             ResolveDisputeSheet(dispute: dispute) { amount, comment in
                 await model.resolve(dispute, workerAmount: amount, comment: comment)
             }
+        }
+        // Необратимые действия админа — только после подтверждения.
+        .confirmationDialog("Отметить выплату?", isPresented: Binding(get: { paidTarget != nil }, set: { if !$0 { paidTarget = nil } }),
+                            titleVisibility: .visible, presenting: paidTarget) { payout in
+            Button("Выплачено") { Task { await model.markPaid(payout) } }
+            Button("Не сейчас", role: .cancel) {}
+        } message: { payout in
+            Text("\(payout.worker.name) — \(Format.money(payout.amount)) по СБП на \(Format.phone(payout.worker.phone)). Отмечайте только после перевода: отменить отметку нельзя.")
+        }
+        .confirmationDialog("Заблокировать пользователя?", isPresented: $confirmBlock, titleVisibility: .visible) {
+            Button("Заблокировать", role: .destructive) { Task { await model.setBlocked(true) } }
+            Button("Не блокировать", role: .cancel) {}
+        } message: {
+            Text("Telegram ID \(model.userIdDraft). Активные записи пользователя будут отменены.")
         }
     }
 
@@ -160,7 +176,7 @@ struct AdminView: View {
                 LeaderRow("ИНН", value: payout.worker.inn, systemImage: "doc.text")
                 LeaderRow("Смена", value: "\(payout.shift.title), \(Format.dayMonth(payout.shift.startsAt))",
                           systemImage: "calendar")
-                AsyncButton { await model.markPaid(payout) } label: {
+                Button { paidTarget = payout } label: {
                     Label("Выплачено", systemImage: "checkmark.circle.fill")
                 }
                 .buttonStyle(.smena(.ink, compact: true))
@@ -183,9 +199,9 @@ struct AdminView: View {
                     .focused($idFocused)
             }
             HStack(spacing: 10) {
-                AsyncButton(role: .destructive) {
+                Button(role: .destructive) {
                     idFocused = false
-                    await model.setBlocked(true)
+                    confirmBlock = true
                 } label: {
                     Text("Заблокировать")
                 }
