@@ -21,6 +21,7 @@ struct ProfileView: View {
                         ProfileReceipt(profile: profile, telegramId: app.me?.telegramId)
                         settings(profile)
                         account
+                        documents
                         about
                     }
                 }
@@ -110,6 +111,23 @@ struct ProfileView: View {
             }
             .buttonStyle(.smena(.danger, compact: true))
             .accessibilityIdentifier("profile.delete")
+        }
+    }
+
+    /// Документы на сайте сервера: те же ссылки указаны в карточке App Store.
+    private var documents: some View {
+        PaperCard {
+            sectionTitle("Документы")
+            Link(destination: AppEnvironment.serverURL.appending(path: "legal/privacy")) {
+                Label("Политика конфиденциальности", systemImage: "doc.text")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.privacy")
+            Link(destination: AppEnvironment.serverURL.appending(path: "legal/terms")) {
+                Label("Пользовательское соглашение", systemImage: "doc.text")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.terms")
         }
     }
 
