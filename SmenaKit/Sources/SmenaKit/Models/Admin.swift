@@ -14,10 +14,13 @@ public struct AdminUser: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var strikes: Int
     public var rating: Double?
     public var ratingCount: Int
+    public var tax: TaxInfo?
+    /// Реквизиты для проверки; `nil` — не заполнены (подтвердить нельзя).
+    public var company: Company?
 
     public init(id: Int64, role: Role, fullName: String, companyName: String? = nil, phone: String, region: String,
                 city: String, inn: String, verified: Bool = false, blocked: Bool = false, strikes: Int = 0,
-                rating: Double? = nil, ratingCount: Int = 0) {
+                rating: Double? = nil, ratingCount: Int = 0, tax: TaxInfo? = nil, company: Company? = nil) {
         self.id = id
         self.role = role
         self.fullName = fullName
@@ -31,6 +34,8 @@ public struct AdminUser: Codable, Sendable, Equatable, Hashable, Identifiable {
         self.strikes = strikes
         self.rating = rating
         self.ratingCount = ratingCount
+        self.tax = tax
+        self.company = company
     }
 }
 

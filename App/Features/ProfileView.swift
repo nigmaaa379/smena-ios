@@ -22,6 +22,8 @@ struct ProfileView: View {
                                      systemImage: "theatermasks.fill", tone: .accent)
                         }
                         ProfileReceipt(profile: profile, telegramId: app.me?.telegramId)
+                        if profile.isWorker, let tax = profile.tax { TaxCard(tax: tax) }
+                        if profile.isEmployer { CompanyCard(company: profile.company) }
                         settings(profile)
                         loginMethods
                         account

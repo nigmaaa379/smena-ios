@@ -221,6 +221,25 @@ public final class AppModel {
         return updated != nil
     }
 
+    /// Проверить статус самозанятого снова; `inn` — исправленный ИНН. Ошибку — уведомлением.
+    @discardableResult
+    public func checkTax(inn: String? = nil) async -> Bool {
+        guard let updated = await attempt({ try await api.checkTaxStatus(inn: inn) }, onError: { notice = .error($0) }) else {
+            return false
+        }
+        me = updated
+        if let tax = updated.profile?.tax {
+            if tax.canBook {
+                notice = Notice("Статус подтверждён — можно брать смены.")
+            } else if tax.isChecking {
+                notice = Notice("ФНС пока не ответила — проверим ещё раз автоматически.", style: .info)
+            } else {
+                notice = Notice("По данным ФНС статус не найден.", style: .info)
+            }
+        }
+        return true
+    }
+
     public func signOut() async {
         await api.logout()
         me = nil

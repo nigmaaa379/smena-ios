@@ -11,12 +11,15 @@ struct ShiftDetailView: View {
     private let rules: Rules
     private let onBooked: (Booking) -> Void
 
-    init(api: any SmenaAPI, shift: Shift, role: Role?, rules: Rules, onBooked: @escaping (Booking) -> Void) {
+    init(api: any SmenaAPI, shift: Shift, role: Role?, rules: Rules,
+         tax: @escaping @MainActor () -> TaxInfo? = { nil },
+         onTaxRequired: @escaping @MainActor () async -> Void = {},
+         onBooked: @escaping (Booking) -> Void) {
         preview = shift
         self.rules = rules
         self.onBooked = onBooked
         _model = State(initialValue: ShiftDetailModel(api: api, shiftId: shift.id, preview: shift, role: role,
-                                                      rules: rules))
+                                                      rules: rules, tax: tax, onTaxRequired: onTaxRequired))
     }
 
     private var shift: Shift { model.shift ?? preview }
@@ -93,6 +96,11 @@ struct ShiftDetailView: View {
                             .foregroundStyle(Theme.onGround)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("shift.unavailable")
+                    }
+                    if case .taxRequired = bookability {
+                        Button("Подтвердить статус в профиле") { router.selection = .profile }
+                            .buttonStyle(.smena(.paper))
+                            .accessibilityIdentifier("shift.taxProfile")
                     }
                     if case .overlaps = bookability {
                         Button("Открыть «Мои смены»") { router.selection = .bookings }

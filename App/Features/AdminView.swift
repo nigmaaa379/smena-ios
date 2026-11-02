@@ -123,18 +123,41 @@ struct AdminView: View {
         }
         ForEach(model.employers) { user in
             PaperCard {
-                Text(user.companyName ?? user.fullName)
+                Text(user.company?.fullName ?? user.companyName ?? user.fullName)
                     .font(.smena(.headline))
                     .fixedSize(horizontal: false, vertical: true)
                 LeaderRow("Контакт", value: user.fullName, systemImage: "person")
                 LeaderRow("Телефон", value: Format.phone(user.phone), systemImage: "phone")
                 LeaderRow("Город", value: user.city, systemImage: "mappin.and.ellipse")
-                LeaderRow("ИНН", value: user.inn, systemImage: "doc.text")
+                if let company = user.company {
+                    LeaderRow("ИНН", value: company.inn, systemImage: "doc.text")
+                    if !company.isIndividual, !company.kpp.isEmpty { LeaderRow("КПП", value: company.kpp) }
+                    LeaderRow(company.isIndividual ? "ОГРНИП" : "ОГРН", value: company.ogrn)
+                    if !company.legalAddress.isEmpty {
+                        LeaderRow("Адрес", value: company.legalAddress, systemImage: "building.2")
+                    }
+                    LeaderRow("Подписант", value: [company.signatoryName, company.signatoryPosition]
+                        .filter { !$0.isEmpty }.joined(separator: ", "), systemImage: "signature")
+                    LeaderRow("Основание", value: [company.signatoryBasisTitle.isEmpty ? company.signatoryBasis
+                                                                                       : company.signatoryBasisTitle,
+                                                   company.signatoryDoc].filter { !$0.isEmpty }.joined(separator: " "))
+                    LeaderRow("Банк", value: "\(company.bankName), БИК \(company.bik)", systemImage: "building.columns")
+                    LeaderRow("Р/с", value: Requisites.formatAccount(company.account))
+                    LeaderRow("Почта", value: company.docEmail, systemImage: "envelope")
+                    InfoNote(text: company.fromRegistry ? "Сверено с ЕГРЮЛ/ЕГРИП." : "Введено вручную — сверьте по выписке.",
+                             systemImage: company.fromRegistry ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                             tone: company.fromRegistry ? .positive : .accent)
+                } else {
+                    LeaderRow("ИНН", value: user.inn, systemImage: "doc.text")
+                    InfoNote(text: "Реквизиты не заполнены — подтвердить компанию нельзя.",
+                             systemImage: "exclamationmark.triangle.fill", tone: .negative)
+                }
                 HStack(spacing: 10) {
                     AsyncButton { await model.verify(user) } label: {
                         Label("Проверена", systemImage: "checkmark.seal.fill")
                     }
                     .buttonStyle(.smena(.ink, compact: true))
+                    .disabled(user.company == nil)
                     AsyncButton(role: .destructive) { await model.reject(user) } label: {
                         Label("Отклонить", systemImage: "xmark")
                     }

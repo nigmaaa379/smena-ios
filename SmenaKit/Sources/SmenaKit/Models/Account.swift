@@ -199,11 +199,16 @@ public struct Profile: Codable, Sendable, Equatable {
     public var rating: Double?
     public var ratingCount: Int
     public var payoutBank: String?
+    /// Статус самозанятого или ИП (только у исполнителя). Старый сервер не присылает — запись не ограничена.
+    public var tax: TaxInfo?
+    /// Реквизиты компании (только у работодателя; `nil` — ещё не заполнены).
+    public var company: Company?
 
     public init(role: Role, fullName: String, companyName: String? = nil, displayName: String, phone: String,
                 region: String, city: String, innMasked: String, birthDate: String? = nil, verified: Bool = false,
                 blocked: Bool = false, strikes: Int = 0, maxStrikes: Int = 3, notifyNew: Bool = true,
-                rating: Double? = nil, ratingCount: Int = 0, payoutBank: String? = nil) {
+                rating: Double? = nil, ratingCount: Int = 0, payoutBank: String? = nil, tax: TaxInfo? = nil,
+                company: Company? = nil) {
         self.role = role
         self.fullName = fullName
         self.companyName = companyName
@@ -221,9 +226,13 @@ public struct Profile: Codable, Sendable, Equatable {
         self.rating = rating
         self.ratingCount = ratingCount
         self.payoutBank = payoutBank
+        self.tax = tax
+        self.company = company
     }
 
     public var isWorker: Bool { role == .worker }
+    /// Можно ли брать смены: исполнитель с подтверждённым статусом (или старый сервер без проверки).
+    public var canBook: Bool { isWorker && (tax?.canBook ?? true) }
     public var isEmployer: Bool { role == .employer }
 }
 
@@ -304,22 +313,21 @@ public struct WorkerRegistration: Codable, Sendable, Equatable {
     }
 }
 
+/// Регистрация компании: телефон и город профиля, контактное лицо (пусто — подписант) и реквизиты.
 public struct EmployerRegistration: Codable, Sendable, Equatable {
     public var role = Role.employer
     public var consent: Bool
-    public var companyName: String
     public var contactName: String
     public var phone: String
     public var city: String
-    public var inn: String
+    public var company: CompanyRequisites
 
-    public init(consent: Bool, companyName: String, contactName: String, phone: String, city: String, inn: String) {
+    public init(consent: Bool, contactName: String = "", phone: String, city: String, company: CompanyRequisites) {
         self.consent = consent
-        self.companyName = companyName
         self.contactName = contactName
         self.phone = phone
         self.city = city
-        self.inn = inn
+        self.company = company
     }
 }
 

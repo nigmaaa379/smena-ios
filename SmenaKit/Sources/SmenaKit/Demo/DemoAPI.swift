@@ -15,6 +15,8 @@ public actor DemoAPI: SmenaAPI {
     var store: DemoStore
     /// Последний запрошенный код привязки: канал и адрес.
     var pendingOtp: (channel: OtpChannel, destination: String)?
+    /// Что «ответит ФНС» при регистрации исполнителя: `false` — не самозанятый (для демо и тестов).
+    var npdRegistered: Bool
 
     var me: Me {
         get { store.me }
@@ -41,8 +43,9 @@ public actor DemoAPI: SmenaAPI {
     ///   - registeredAs: сразу зарегистрированный пользователь (для превью и тестов); `nil` — пройти регистрацию.
     ///   - latency: искусственная задержка, чтобы в демо были видны состояния загрузки.
     public init(now: @escaping @Sendable () -> Date = Date.init, registeredAs role: Role? = nil,
-                signedIn: Bool = false, latency: Duration = .zero) {
+                signedIn: Bool = false, latency: Duration = .zero, npdRegistered: Bool = true) {
         meta = DemoMeta.meta
+        self.npdRegistered = npdRegistered
         clock = now
         self.latency = latency
         self.signedIn = signedIn || role != nil
@@ -54,8 +57,9 @@ public actor DemoAPI: SmenaAPI {
             store.applyWorker(fullName: "Анна Смирнова", birthDate: "2000-04-12", phone: "+79781234567",
                               city: "Симферополь", inn: "500100732259", now: start)
         case .employer:
-            store.applyEmployer(company: "ООО «Южный склад»", contact: "Олег Савченко", phone: "+79787654321",
-                                city: "Симферополь", inn: "7707083893", now: start)
+            store.applyEmployer(
+                requisites: DemoStore.demoCompany(inn: "7707083893", name: "ООО «Южный склад»", signatory: "Олег Савченко"),
+                contact: "Олег Савченко", phone: "+79787654321", city: "Симферополь", now: start)
         case nil:
             break
         }
@@ -125,7 +129,7 @@ public actor DemoAPI: SmenaAPI {
         if meta.city(named: registration.city) == nil { issues["city"] = "Выберите город из списка." }
         try throwIfInvalid(issues)
         store.applyWorker(fullName: name!, birthDate: registration.birthDate, phone: phone!, city: registration.city,
-                          inn: inn!, now: clock())
+                          inn: inn!, now: clock(), tax: taxForRegistration(clock()))
         return me
     }
 
@@ -134,16 +138,17 @@ public actor DemoAPI: SmenaAPI {
         try requireSession()
         var issues: [String: String] = [:]
         if !registration.consent { issues["consent"] = "Нужно согласие на обработку данных." }
-        let company = Validation.name(registration.companyName, field: "company_name", label: "Название компании")
-            .value(collectingInto: &issues)
-        let contact = Validation.name(registration.contactName, field: "contact_name", label: "Контактное лицо")
-            .value(collectingInto: &issues)
+        let checked = Requisites.check(registration.company, meta: meta.companyMeta)
+        issues.merge(checked.issues) { first, _ in first }
+        let contact = registration.contactName.isBlank
+            ? checked.requisites?.signatoryName
+            : Validation.name(registration.contactName, field: "contact_name", label: "Контактное лицо")
+                .value(collectingInto: &issues)
         let phone = Validation.phone(registration.phone).value(collectingInto: &issues)
-        let inn = Validation.inn(registration.inn, personOnly: false).value(collectingInto: &issues)
         if meta.city(named: registration.city) == nil { issues["city"] = "Выберите город из списка." }
         try throwIfInvalid(issues)
-        store.applyEmployer(company: company!, contact: contact!, phone: phone!, city: registration.city, inn: inn!,
-                            now: clock())
+        store.applyEmployer(requisites: companyOf(checked.requisites!), contact: contact!, phone: phone!,
+                            city: registration.city, now: clock())
         return me
     }
 
@@ -390,6 +395,9 @@ public actor DemoAPI: SmenaAPI {
         guard !profile.blocked else {
             throw Self.error(403, "forbidden", "Аккаунт заблокирован за отмены или невыходы. Напишите в поддержку.")
         }
+        guard profile.canBook else {
+            throw Self.error(403, "tax_status_required", profile.tax?.message ?? "Брать смены могут только самозанятые или ИП.")
+        }
         let stored = try requireShift(shiftId)
         let shift = store.withCounts(stored.shift)
         let now = clock()
@@ -597,6 +605,9 @@ public actor DemoAPI: SmenaAPI {
         try await pause()
         try requireAdmin()
         var person = try requirePendingEmployer(id)
+        guard person.profile.company != nil else {
+            throw Self.error(409, "conflict", "Компания ещё не заполнила реквизиты — подтвердить нельзя.")
+        }
         person.profile.verified = true
         save(person)
         return adminUser(person)
