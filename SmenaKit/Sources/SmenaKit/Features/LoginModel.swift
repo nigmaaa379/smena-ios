@@ -34,14 +34,22 @@ public final class LoginModel {
     }
 
     /// Создаёт вход и запускает опрос. Возвращает ссылки, которые нужно открыть (Telegram-приложение или t.me).
+    /// Повторное нажатие, пока вход создаётся, игнорируется — иначе запустились бы два опроса.
     @discardableResult
     public func start() async -> LoginStart? {
+        guard state != .starting else { return nil }
         cancel()
         state = .starting
         guard let login = await attempt({ try await api.startLogin() }, onError: { state = .failed($0.userMessage) }) else {
+            if state == .starting { state = .idle } // запрос отменён (ушли с экрана)
+            return nil
+        }
+        guard SafeLinks.isTelegramLink(login.appLink) || SafeLinks.isTelegramLink(login.deepLink) else {
+            state = .failed("Сервер вернул некорректную ссылку для входа. Проверьте адрес сервера.")
             return nil
         }
         state = .waiting(login)
+        pollTask?.cancel()
         pollTask = Task { [weak self] in await self?.poll(login) }
         return login
     }

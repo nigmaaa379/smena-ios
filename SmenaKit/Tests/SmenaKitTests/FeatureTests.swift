@@ -432,6 +432,9 @@ struct AdminFeatureTests {
         model.userIdDraft = "abc"
         await model.setBlocked(true)
         #expect(model.notice?.style == .error)
+        model.userIdDraft = "7a3" // не «подчищаем» до 73 — это был бы другой пользователь
+        await model.setBlocked(true)
+        #expect(model.notice?.style == .error && model.userIdDraft == "7a3")
         model.userIdDraft = "73"
         await model.setBlocked(true)
         #expect(model.notice?.text.contains("заблокирован") == true && model.userIdDraft.isEmpty)

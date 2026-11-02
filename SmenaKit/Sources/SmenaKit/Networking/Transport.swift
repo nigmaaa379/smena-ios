@@ -18,6 +18,21 @@ public protocol HTTPTransport: Sendable {
     func send(_ request: URLRequest) async throws -> HTTPResponse
 }
 
+/// Делегат сессии, который не следует HTTP-редиректам: 3xx возвращается клиенту как есть и становится ошибкой.
+final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    #if canImport(FoundationNetworking)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+    #else
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        nil
+    }
+    #endif
+}
+
 public struct URLSessionTransport: HTTPTransport {
     private let session: URLSession
 
@@ -26,6 +41,7 @@ public struct URLSessionTransport: HTTPTransport {
     }
 
     /// Эфемерная сессия: без cookie и дискового кэша — токен передаётся только заголовком.
+    /// Редиректы не выполняются: API на них не отвечает, а переход на чужой хост унёс бы запрос с телом.
     public static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
@@ -34,7 +50,7 @@ public struct URLSessionTransport: HTTPTransport {
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }
 
     public func send(_ request: URLRequest) async throws -> HTTPResponse {

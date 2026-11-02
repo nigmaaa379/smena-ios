@@ -57,6 +57,10 @@ struct RosterView: View {
             // Страница оплаты платёжного партнёра открывается в Safari; статус проверим по возвращении.
             guard let url = model.paymentURL else { return }
             model.paymentURL = nil
+            guard SafeLinks.isPaymentURL(url, allowAnyHTTPSHost: SafeLinks.allowsTestPaymentHosts) else {
+                model.notice = Notice("Сервер вернул некорректную ссылку на оплату.", style: .error)
+                return
+            }
             openURL(url)
         }
         .onChange(of: scenePhase) { _, phase in

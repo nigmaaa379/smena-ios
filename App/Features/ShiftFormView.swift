@@ -258,7 +258,7 @@ struct ShiftFormView: View {
     private func useMyLocation() async {
         locationIssue = nil
         do {
-            let coordinate = try await location.currentCoordinate()
+            let coordinate = try await location.currentCoordinate(verified: false)
             model.lat = coordinate.latitude
             model.lon = coordinate.longitude
             moveCamera()

@@ -6,8 +6,9 @@ enum AppEnvironment {
     private static let serverKey = "smena.serverURL"
 
     /// Адрес из настроек приложения или из Info.plist (`SMENA_API_BASE_URL` в xcconfig).
+    /// Сохранённое значение проверяется заново: испорченное (или с HTTP на внешний хост) игнорируется.
     static var serverURL: URL {
-        if let saved = UserDefaults.standard.string(forKey: serverKey), let url = URL(string: saved) {
+        if let saved = UserDefaults.standard.string(forKey: serverKey), case .success(let url) = ServerAddress.parse(saved) {
             return url
         }
         if let bundled = Bundle.main.object(forInfoDictionaryKey: "SmenaAPIBaseURL") as? String,

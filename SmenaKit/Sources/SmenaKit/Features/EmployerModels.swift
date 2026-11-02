@@ -240,7 +240,14 @@ public final class RosterModel {
                                         onError: { notice = .error($0) }) else { return }
         apply(state)
         switch state.funding.status {
-        case .pending: paymentURL = state.funding.confirmationUrl.flatMap { URL(string: $0) }
+        case .pending:
+            // Открываем только страницу платёжного партнёра: ссылка с сервера не должна вести куда угодно.
+            let url = state.funding.confirmationUrl.flatMap { URL(string: $0) }
+            if SafeLinks.isPaymentURL(url, allowAnyHTTPSHost: SafeLinks.allowsTestPaymentHosts) {
+                paymentURL = url
+            } else {
+                notice = Notice("Сервер вернул некорректную ссылку на оплату. Обратитесь в поддержку.", style: .error)
+            }
         case .funded: notice = Notice("Смена оплачена — теперь её видят исполнители.")
         case .unfunded, .settled: break
         }
