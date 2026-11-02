@@ -7,6 +7,9 @@ struct DemoShift {
     var extraBooked = 0
     /// Когда работодатель внёс оплату смены (безопасная сделка).
     var paidAt: Date?
+    /// Чем оплачена смена и название способа для истории кошелька.
+    var source: FundingSource?
+    var methodTitle: String?
 }
 
 struct DemoBooking {
@@ -38,9 +41,18 @@ struct DemoStore {
     var payouts: [Int: DemoPayout] = [:]
     var people: [Int64: DemoPerson] = [:]
     var disputes: [Int: Dispute] = [:]
+    /// Кошелёк демо-пользователя: карты, номера СБП, счета, баланс компании.
+    var wallet = DemoWallet()
     private var nextId = 100
 
     static let noBank = "Исполнитель не указал банк для выплаты по СБП"
+
+    /// Банки — участники СБП (демо-список).
+    static let sbpBanks = [
+        "Сбербанк", "Т-Банк", "ВТБ", "Альфа-Банк", "Газпромбанк", "Райффайзенбанк", "Озон Банк", "Яндекс Банк",
+        "Совкомбанк", "Почта Банк", "ПСБ", "Росбанк", "МТС Банк", "Россельхозбанк", "Уралсиб", "Открытие",
+        "Банк РНКБ", "Генбанк", "ЧБРР", "Банк Санкт-Петербург", "Ак Барс", "Хоум Банк", "Ренессанс Банк",
+    ]
 
     static func confirmedTax(_ now: Date) -> TaxInfo {
         TaxInfo(status: .confirmed, form: "npd", formTitle: "Самозанятый (НПД)", checkedAt: now, canBook: true,
