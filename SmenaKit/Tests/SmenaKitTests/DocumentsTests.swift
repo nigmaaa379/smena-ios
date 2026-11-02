@@ -30,7 +30,8 @@ struct DocumentsDecodingTests {
         let api = await client()
         let list = try await api.documents(kind: .act, offset: 0, limit: 50)
         #expect(list.hasMore && list.awaiting == 1 && list.items.count == 1)
-        let doc = try #require(list.items.first)
+        let firstDoc = list.items.first
+        let doc = try #require(firstDoc)
         #expect(doc.kind == .act && doc.status == .awaiting && doc.isSignable && doc.amount == 2400 && doc.bookingId == 12)
         #expect(doc.signature(.employer)?.how?.contains("подтверждение") == true && doc.signature(.worker) == nil)
         #expect(DocumentText.subtitle(doc).hasPrefix("№ А-000012 · \(Format.money(2400)) · "))
@@ -121,7 +122,8 @@ struct DocumentsFeatureTests {
         let me = try await api.me()
         #expect(me.offer?.accepted == true && me.documentsAwaiting == 1)
 
-        let act = try #require(model.items.first(where: \.isSignable))
+        let signable = model.items.first { $0.isSignable }
+        let act = try #require(signable)
         #expect(act.kind == .act && act.signature(.employer) != nil && act.signature(.worker) == nil)
         #expect(await model.sign(act))
         #expect(model.awaiting == 0 && model.opened?.signature(.worker) != nil && model.opened?.status == .signed)
@@ -143,7 +145,9 @@ struct DocumentsFeatureTests {
         let api = DemoAPI(now: clock.closure, registeredAs: .worker, offerAccepted: false)
         let me = try await api.me()
         #expect(me.offer?.needsAcceptance == true)
-        let shift = try #require(try await api.shifts(city: nil, category: nil, limit: 50, offset: 0).items.first)
+        let page = try await api.shifts(city: nil, category: nil, limit: 50, offset: 0)
+        let firstShift = page.items.first
+        let shift = try #require(firstShift)
         do {
             _ = try await api.book(shiftId: shift.id)
             Issue.record("запись без оферты")
@@ -151,7 +155,9 @@ struct DocumentsFeatureTests {
             #expect(error.code == "offer_required")
         }
         await #expect(throws: APIError.self) { _ = try await api.acceptOffer(version: "1999-01-01") }
-        let accepted = try await api.acceptOffer(version: try #require(me.offer?.version))
+        let offerVersion = me.offer?.version
+        let version = try #require(offerVersion)
+        let accepted = try await api.acceptOffer(version: version)
         #expect(accepted.offer.accepted && accepted.document.kind == .offer && accepted.document.isSignable == false)
         let docs = try await api.documents(kind: .offer, offset: 0, limit: 10)
         #expect(docs.items.count == 1 && docs.items[0].signature(.worker)?.how?.contains("Принимаю") == true)
@@ -170,7 +176,8 @@ struct DocumentsFeatureTests {
     @Test func employerInvoiceDocument() async throws {
         let api = DemoAPI(now: clock.closure, registeredAs: .employer)
         let topup = try await api.createTopup(amount: 5000)
-        let id = try #require(topup.documentId)
+        let topupDoc = topup.documentId
+        let id = try #require(topupDoc)
         let doc = try await api.document(id: id)
         #expect(doc.kind == .invoice && doc.status == .issued && doc.amount == 5000 && doc.topupId == topup.id)
         let wallet = WalletModel(api: api, apiBase: apiBase, debugLinks: false)
