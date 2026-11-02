@@ -285,6 +285,12 @@ enum DemoMeta {
         ]
       }
     ]
+  },
+  "wallet": {
+    "cards": true,
+    "topups": true,
+    "topup_min": 1000,
+    "sbp": true
   }
 }
 """#
