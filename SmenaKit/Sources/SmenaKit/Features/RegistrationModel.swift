@@ -23,12 +23,34 @@ public final class RegistrationModel {
     private let api: any SmenaAPI
     private let now: @Sendable () -> Date
 
-    public init(api: any SmenaAPI, meta: Meta, now: @escaping @Sendable () -> Date = Date.init) {
+    /// - Parameter prefill: имя, телефон и дата рождения от Яндекс ID, VK ID или Apple — подставляются,
+    ///   их можно поправить.
+    public init(api: any SmenaAPI, meta: Meta, prefill: Prefill? = nil, now: @escaping @Sendable () -> Date = Date.init) {
         self.api = api
         self.meta = meta
         self.now = now
         city = meta.cities.first?.name ?? ""
         birthDate = MoscowTime.calendar.date(byAdding: .year, value: -25, to: now()) ?? now()
+        let name = prefill?.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        fullName = name
+        contactName = name
+        if let raw = prefill?.phone, case .success(let normalized) = Validation.phone(raw) {
+            phone = Format.phone(normalized)
+        }
+        if let born = Self.prefilledBirthDate(prefill?.birthDate), born <= latestBirthDate, born >= earliestBirthDate {
+            birthDate = born
+        }
+    }
+
+    /// Дата `ГГГГ-ММ-ДД` от провайдера — полдень по Москве, чтобы день не сдвинулся.
+    private static func prefilledBirthDate(_ raw: String?) -> Date? {
+        guard let raw else { return nil }
+        let parts = raw.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, raw.count == 10 else { return nil }
+        guard let date = MoscowTime.date(year: parts[0], month: parts[1], day: parts[2], hour: 12) else { return nil }
+        let check = MoscowTime.calendar.dateComponents([.year, .month, .day], from: date)
+        guard check.year == parts[0], check.month == parts[1], check.day == parts[2] else { return nil }
+        return date
     }
 
     /// Самая поздняя допустимая дата рождения (18 лет) — граница для выбора даты.

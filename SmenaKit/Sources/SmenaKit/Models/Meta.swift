@@ -11,9 +11,12 @@ public struct Meta: Codable, Sendable, Equatable {
     /// Безопасная сделка (нет у старых версий сервера).
     public var escrow: EscrowRules?
     public var disputeReasons: DisputeReasons?
+    /// Способы входа (нет у старых версий сервера — там только Telegram).
+    public var auth: AuthSettings?
 
     public init(regions: [Region], categories: [ShiftCategory], rules: Rules, consentText: String,
-                timezone: String, botUsername: String, escrow: EscrowRules? = nil, disputeReasons: DisputeReasons? = nil) {
+                timezone: String, botUsername: String, escrow: EscrowRules? = nil, disputeReasons: DisputeReasons? = nil,
+                auth: AuthSettings? = nil) {
         self.regions = regions
         self.categories = categories
         self.rules = rules
@@ -22,7 +25,24 @@ public struct Meta: Codable, Sendable, Equatable {
         self.botUsername = botUsername
         self.escrow = escrow
         self.disputeReasons = disputeReasons
+        self.auth = auth
     }
+
+    /// `bot_username` может быть `null`, если бот на сервере не настроен.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        regions = try c.decode([Region].self, forKey: .regions)
+        categories = try c.decode([ShiftCategory].self, forKey: .categories)
+        rules = try c.decode(Rules.self, forKey: .rules)
+        consentText = try c.decode(String.self, forKey: .consentText)
+        timezone = try c.decode(String.self, forKey: .timezone)
+        botUsername = try c.decodeIfPresent(String.self, forKey: .botUsername) ?? ""
+        escrow = try c.decodeIfPresent(EscrowRules.self, forKey: .escrow)
+        disputeReasons = try c.decodeIfPresent(DisputeReasons.self, forKey: .disputeReasons)
+        auth = try c.decodeIfPresent(AuthSettings.self, forKey: .auth)
+    }
+
+    public var authSettings: AuthSettings { auth ?? AuthSettings() }
 
     public var escrowRules: EscrowRules { escrow ?? EscrowRules() }
     public var reasons: DisputeReasons { disputeReasons ?? DisputeReasons() }
@@ -36,6 +56,32 @@ public struct Meta: Codable, Sendable, Equatable {
     }
 
     public func category(_ code: String) -> ShiftCategory? { categories.first { $0.code == code } }
+}
+
+/// Включённые на сервере способы входа и параметры кодов. Старый сервер — только Telegram.
+public struct AuthSettings: Codable, Sendable, Equatable {
+    public var methods: [String]
+    public var otpLength: Int
+    public var otpResendS: Int
+
+    public init(methods: [String] = ["telegram"], otpLength: Int = 6, otpResendS: Int = 60) {
+        self.methods = methods
+        self.otpLength = otpLength
+        self.otpResendS = otpResendS
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        methods = try c.decodeIfPresent([String].self, forKey: .methods) ?? ["telegram"]
+        otpLength = try c.decodeIfPresent(Int.self, forKey: .otpLength) ?? 6
+        otpResendS = try c.decodeIfPresent(Int.self, forKey: .otpResendS) ?? 60
+    }
+
+    /// Способы, известные приложению, в порядке сервера, без повторов.
+    public var available: [AuthMethod] {
+        var seen = Set<AuthMethod>()
+        return methods.compactMap(AuthMethod.init(rawValue:)).filter { seen.insert($0).inserted }
+    }
 }
 
 public struct Region: Codable, Sendable, Equatable, Hashable, Identifiable {

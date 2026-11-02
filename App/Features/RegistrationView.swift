@@ -10,8 +10,8 @@ struct RegistrationView: View {
 
     private enum Field: Hashable { case fullName, company, contact, phone, inn }
 
-    init(api: any SmenaAPI, meta: Meta) {
-        _model = State(initialValue: RegistrationModel(api: api, meta: meta))
+    init(api: any SmenaAPI, meta: Meta, prefill: Prefill? = nil) {
+        _model = State(initialValue: RegistrationModel(api: api, meta: meta, prefill: prefill))
     }
 
     var body: some View {

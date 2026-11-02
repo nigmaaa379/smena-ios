@@ -21,6 +21,10 @@ struct SmenaApp: App {
                 .environment(app)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
                 .preferredColorScheme(Self.forcedColorScheme)
+                // Возврат из браузера после Яндекс ID или VK ID, если система открыла ссылку не в окне входа.
+                .onOpenURL { url in
+                    Task { await app.handleAuthRedirect(url) }
+                }
         }
     }
 }

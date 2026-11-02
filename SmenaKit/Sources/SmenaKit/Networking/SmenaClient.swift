@@ -3,14 +3,16 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// HTTP-клиент API бота (`/api/v1`). Токен хранится в `TokenStore`,
-/// при ответе 401 сессия очищается и вызывается `onUnauthorized`.
+/// HTTP-клиент API бота (`/api/v1`). Токен хранится в `TokenStore`.
+/// Истёкший access-токен продлевается refresh-токеном (одно продление на все параллельные запросы);
+/// если продлить нельзя — сессия очищается и вызывается `onUnauthorized`.
 public final class SmenaClient: SmenaAPI {
     private let baseURL: URL
     private let transport: HTTPTransport
     private let tokens: TokenStore
     private let onUnauthorized: @Sendable () async -> Void
     private let now: @Sendable () -> Date
+    private let refreshGate = RefreshGate()
 
     public init(baseURL: URL, transport: HTTPTransport = URLSessionTransport(), tokens: TokenStore,
                 now: @escaping @Sendable () -> Date = Date.init,
@@ -28,26 +30,102 @@ public final class SmenaClient: SmenaAPI {
         try await send(.post, "/auth/logins", authorized: false)
     }
 
-    public func pollLogin(id: String, secret: String) async throws -> LoginPoll {
-        let response = try await raw(.post, "/auth/logins/\(Self.segment(id))/session",
-                                     body: ["secret": secret], authorized: false)
+    public func pollLogin(id: String, secret: String, code: String?) async throws -> LoginPoll {
+        var body = ["secret": secret]
+        if let code { body["code"] = code }
+        let response = try await raw(.post, "/auth/logins/\(Self.segment(id))/session", body: body, authorized: false)
         if response.status == 202 { return .pending }
+        if let identity = linkedIdentity(response) { return .linked(identity) }
         let token: SessionToken = try decode(response)
         await tokens.save(token)
         return .approved(token)
     }
 
+    public func startOtp(channel: OtpChannel, destination: String) async throws -> OtpChallenge {
+        try await send(.post, "/auth/otp", body: ["channel": channel.rawValue, "destination": destination],
+                       authorized: false)
+    }
+
+    public func verifyOtp(id: String, code: String) async throws -> SessionToken {
+        let token: SessionToken = try await send(.post, "/auth/otp/\(Self.segment(id))/session", body: ["code": code],
+                                                 authorized: false)
+        await tokens.save(token)
+        return token
+    }
+
+    public func startOAuth(_ method: AuthMethod) async throws -> OAuthStart {
+        try await send(.post, "/auth/oauth/\(Self.segment(method.rawValue))", authorized: false)
+    }
+
+    public func signInWithApple(identityToken: String, nonce: String, fullName: String?) async throws -> SessionToken {
+        let token: SessionToken = try await send(.post, "/auth/apple",
+                                                 body: AppleBody(identityToken: identityToken, nonce: nonce, fullName: fullName),
+                                                 authorized: false)
+        await tokens.save(token)
+        return token
+    }
+
+    /// Без запроса к серверу: access-токен действует или его можно продлить.
     public func hasSession() async -> Bool {
-        await validToken() != nil
+        guard let token = await tokens.load() else { return false }
+        if token.isValid(at: now()) || token.canRefresh(at: now()) { return true }
+        await tokens.clear()
+        return false
     }
 
     /// Выход всегда завершается локально; отзыв токена на сервере — по возможности.
     public func logout() async {
-        if await validToken() != nil {
+        if await hasSession() {
             _ = try? await raw(.delete, "/auth/session", query: [], body: Optional<NoBody>.none,
                                authorized: true, reportsUnauthorized: false)
         }
         await tokens.clear()
+    }
+
+    // MARK: Способы входа
+
+    public func linkTelegram() async throws -> LoginStart { try await send(.post, "/me/identities/telegram") }
+
+    public func linkOAuth(_ method: AuthMethod) async throws -> OAuthStart {
+        try await send(.post, "/me/identities/oauth/\(Self.segment(method.rawValue))")
+    }
+
+    public func linkOtp(channel: OtpChannel, destination: String) async throws -> OtpChallenge {
+        try await send(.post, "/me/identities/otp", body: ["channel": channel.rawValue, "destination": destination])
+    }
+
+    public func confirmLinkOtp(id: String, code: String) async throws -> Identity {
+        let response = try await raw(.post, "/me/identities/otp/\(Self.segment(id))", body: ["code": code])
+        let linked: LinkedPayload = try decode(response)
+        return linked.identity
+    }
+
+    public func linkApple(identityToken: String, nonce: String, fullName: String?) async throws -> Identity {
+        let response = try await raw(.post, "/me/identities/apple",
+                                     body: AppleBody(identityToken: identityToken, nonce: nonce, fullName: fullName))
+        let linked: LinkedPayload = try decode(response)
+        return linked.identity
+    }
+
+    public func unlinkIdentity(id: Int64) async throws {
+        _ = try await raw(.delete, "/me/identities/\(id)")
+    }
+
+    private struct AppleBody: Encodable {
+        let identityToken: String
+        let nonce: String
+        let fullName: String?
+    }
+
+    private struct LinkedPayload: Decodable {
+        let status: String
+        let identity: Identity
+    }
+
+    private func linkedIdentity(_ response: HTTPResponse) -> Identity? {
+        guard let envelope = try? SmenaJSON.decoder().decode(DataEnvelope<LinkedPayload>.self, from: response.body),
+              envelope.data.status == "linked" else { return nil }
+        return envelope.data.identity
     }
 
     // MARK: Профиль
@@ -210,27 +288,25 @@ public final class SmenaClient: SmenaAPI {
             request.httpBody = try SmenaJSON.encoder().encode(body)
             request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         }
-        if authorized {
-            guard let token = await validToken() else {
-                if reportsUnauthorized { await onUnauthorized() }
-                throw APIError.server(status: 401, code: "unauthorized", message: "Войдите заново.", details: [])
-            }
-            request.setValue("Bearer \(token.accessToken)", forHTTPHeaderField: "Authorization")
+        guard authorized else {
+            let response = try await perform(request)
+            guard (200..<300).contains(response.status) else { throw Self.serverError(response) }
+            return response
         }
-
-        let response: HTTPResponse
-        do {
-            response = try await transport.send(request)
-        } catch let error as APIError {
-            throw error
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw APIError.transport(String(describing: error))
+        guard let token = try await currentToken() else {
+            if reportsUnauthorized { await onUnauthorized() }
+            throw APIError.server(status: 401, code: "unauthorized", message: "Войдите заново.", details: [])
+        }
+        request.setValue("Bearer \(token.accessToken)", forHTTPHeaderField: "Authorization")
+        var response = try await perform(request)
+        if response.status == 401, let fresh = try await refreshed(token, force: true) {
+            // Токен отозван или часы телефона отстают — продлеваем один раз и повторяем запрос.
+            request.setValue("Bearer \(fresh.accessToken)", forHTTPHeaderField: "Authorization")
+            response = try await perform(request)
         }
         guard (200..<300).contains(response.status) else {
             let error = Self.serverError(response)
-            if authorized && error.isUnauthorized {
+            if error.isUnauthorized {
                 await tokens.clear()
                 if reportsUnauthorized { await onUnauthorized() }
             }
@@ -239,13 +315,59 @@ public final class SmenaClient: SmenaAPI {
         return response
     }
 
-    private func validToken() async -> SessionToken? {
+    private func perform(_ request: URLRequest) async throws -> HTTPResponse {
+        do {
+            return try await transport.send(request)
+        } catch let error as APIError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw APIError.transport(String(describing: error))
+        }
+    }
+
+    /// Действующий токен; истёкший продлевается. `nil` — сессии нет.
+    private func currentToken() async throws -> SessionToken? {
         guard let token = await tokens.load() else { return nil }
-        guard token.expiresAt > now() else {
+        if token.isValid(at: now()) { return token }
+        return try await refreshed(token, force: false)
+    }
+
+    /// Продление сессии. Параллельные запросы ждут одно продление: refresh-токен одноразовый,
+    /// а повтор старого токена сервер считает кражей и отзывает сессию.
+    /// Сетевая ошибка пробрасывается и не стирает сессию — продлить можно позже.
+    private func refreshed(_ stale: SessionToken, force: Bool) async throws -> SessionToken? {
+        try await refreshGate.run { [self] in
+            guard let current = await tokens.load() else { return nil }
+            // Пока ждали, другой запрос уже продлил сессию.
+            if current.accessToken != stale.accessToken && current.isValid(at: now()) { return current }
+            if !force && current.isValid(at: now()) { return current }
+            guard let refreshToken = current.refreshToken, current.canRefresh(at: now()) else {
+                await tokens.clear()
+                return nil
+            }
+            return try await exchangeRefresh(refreshToken)
+        }
+    }
+
+    private func exchangeRefresh(_ refreshToken: String) async throws -> SessionToken? {
+        var request = URLRequest(url: try url("/auth/refresh", query: []))
+        request.httpMethod = Method.post.rawValue
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try SmenaJSON.encoder().encode(["refresh_token": refreshToken])
+        let response = try await perform(request)
+        if (200..<300).contains(response.status) {
+            let token: SessionToken = try decode(response)
+            await tokens.save(token)
+            return token
+        }
+        if response.status == 401 {
             await tokens.clear()
             return nil
         }
-        return token
+        throw Self.serverError(response)
     }
 
     private func url(_ path: String, query: [URLQueryItem]) throws -> URL {
@@ -289,5 +411,19 @@ public final class SmenaClient: SmenaAPI {
         default: message = "Запрос не выполнен (код \(response.status))."
         }
         return .server(status: response.status, code: "http_\(response.status)", message: message, details: [])
+    }
+}
+
+/// Одно продление сессии за раз: остальные запросы ждут его результат.
+/// Задача не отменяется вместе с вызвавшим запросом — сервер уже мог выдать новую пару токенов.
+actor RefreshGate {
+    private var running: Task<SessionToken?, Error>?
+
+    func run(_ operation: @escaping @Sendable () async throws -> SessionToken?) async throws -> SessionToken? {
+        if let running { return try await running.value }
+        let task = Task { try await operation() }
+        running = task
+        defer { running = nil }
+        return try await task.value
     }
 }

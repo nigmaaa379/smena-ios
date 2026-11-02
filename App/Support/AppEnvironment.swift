@@ -35,6 +35,20 @@ enum AppEnvironment {
         return (true, Role(rawValue: arguments[index + 1]))
     }
 
+    /// Sign in with Apple включён в сборке (`SMENA_APPLE_SIGN_IN = YES` в xcconfig и возможность в профиле подписи).
+    static var appleSignInEnabled: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "SmenaAppleSignIn") as? String)?.uppercased() == "YES"
+    }
+
+    /// Отладочная сборка: тестовый сервер может сам изображать страницу Яндекс ID / VK ID.
+    static var isDebugBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static var isUITesting: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaUITests") }
 
     /// `-SmenaOfflineLogin` — экран входа без сервера (демо-API без сессии), для скриншотов.
@@ -47,7 +61,7 @@ enum AppEnvironment {
     static func makeAppModel() -> AppModel {
         let latency: Duration = isUITesting ? .zero : .milliseconds(350)
         let live: any SmenaAPI = isOfflineLogin ? DemoAPI(latency: latency) : makeClient(serverURL)
-        return AppModel(api: live, relay: relay) { role in
+        return AppModel(api: live, relay: relay, appleSignIn: appleSignInEnabled, allowAnyOAuthHost: isDebugBuild) { role in
             DemoAPI(registeredAs: role, latency: latency)
         }
     }
