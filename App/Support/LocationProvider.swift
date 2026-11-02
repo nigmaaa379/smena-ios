@@ -51,7 +51,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         }
         location?.resume(throwing: Failure.unavailable)
         location = nil
-        let fix = try await withCheckedThrowingContinuation { continuation in
+        let fix: CLLocation = try await withCheckedThrowingContinuation { continuation in
             location = continuation
             manager.requestLocation()
         }

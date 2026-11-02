@@ -119,7 +119,7 @@ struct LoginView: View {
 
     /// Открыть бота в приложении Telegram, а если его нет — в браузере. Открываются только ссылки Telegram.
     private func open(_ start: LoginStart) {
-        let links = [start.appLink, start.deepLink].filter { SafeLinks.isTelegramLink($0) }
+        let links: [URL] = [start.appLink, start.deepLink].filter { SafeLinks.isTelegramLink($0) }
         Task {
             for link in links {
                 if await UIApplication.shared.open(link) { return }
