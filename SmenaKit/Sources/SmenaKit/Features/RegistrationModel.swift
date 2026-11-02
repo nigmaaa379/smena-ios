@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Регистрация исполнителя (самозанятый) или работодателя. Проверки — как на сервере,
+/// Регистрация исполнителя (самозанятый или ИП) или компании с реквизитами. Проверки — как на сервере,
 /// ошибки сервера по полям показываются там же, где локальные.
 @Observable @MainActor
 public final class RegistrationModel {
@@ -11,8 +11,10 @@ public final class RegistrationModel {
     public var phone = ""
     public var city: String
     public var inn = ""
-    public var companyName = ""
+    /// Контактное лицо компании; пусто — подписант договора.
     public var contactName = ""
+    /// Реквизиты компании — для договоров и актов.
+    public let company: CompanyFormModel
     public var consent = false
 
     public private(set) var issues: [String: String] = [:]
@@ -32,6 +34,7 @@ public final class RegistrationModel {
         city = meta.cities.first?.name ?? ""
         birthDate = MoscowTime.calendar.date(byAdding: .year, value: -25, to: now()) ?? now()
         let name = prefill?.fullName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        company = CompanyFormModel(api: api, meta: meta.companyMeta, signatoryPrefill: name)
         fullName = name
         contactName = name
         if let raw = prefill?.phone, case .success(let normalized) = Validation.phone(raw) {
@@ -72,7 +75,7 @@ public final class RegistrationModel {
     public func validate() -> Bool {
         issues = [:]
         _ = makeRequest()
-        return issues.isEmpty
+        return issues.isEmpty && (role == .worker || company.issues.isEmpty)
     }
 
     private enum Request {
@@ -98,14 +101,12 @@ public final class RegistrationModel {
                 request = nil
             }
         case .employer:
-            let company = Validation.name(companyName, field: "company_name", label: "Название компании")
-                .value(collectingInto: &found)
-            let contact = Validation.name(contactName, field: "contact_name", label: "Контактное лицо")
-                .value(collectingInto: &found)
-            let innValue = Validation.inn(inn, personOnly: false).value(collectingInto: &found)
-            if let company, let contact, let phoneValue, let innValue, found.isEmpty {
-                request = .employer(EmployerRegistration(consent: consent, companyName: company, contactName: contact,
-                                                         phone: phoneValue, city: city, inn: innValue))
+            let requisites = company.collect()
+            let contact = contactName.isBlank ? "" : Validation.name(contactName, field: "contact_name",
+                                                                     label: "Контактное лицо").value(collectingInto: &found)
+            if let requisites, let contact, let phoneValue, found.isEmpty {
+                request = .employer(EmployerRegistration(consent: consent, contactName: contact, phone: phoneValue,
+                                                         city: city, company: requisites))
             } else {
                 request = nil
             }
@@ -118,7 +119,10 @@ public final class RegistrationModel {
     public func submit() async -> Me? {
         guard !isSubmitting else { return nil }
         errorMessage = nil
-        guard let request = makeRequest() else { return nil }
+        guard let request = makeRequest() else {
+            if issues.isEmpty, !company.issues.isEmpty { errorMessage = "Проверьте отмеченные поля реквизитов." }
+            return nil
+        }
         isSubmitting = true
         defer { isSubmitting = false }
         return await attempt({
@@ -128,7 +132,8 @@ public final class RegistrationModel {
             }
         }, onError: { error in
             let fields = (error as? APIError)?.fieldErrors ?? [:]
-            issues.merge(fields) { local, _ in local }
+            issues.merge(fields.filter { !$0.key.hasPrefix("company.") }) { local, _ in local }
+            company.absorb(fields)
             errorMessage = fields.isEmpty ? error.userMessage : "Проверьте отмеченные поля."
         })
     }
