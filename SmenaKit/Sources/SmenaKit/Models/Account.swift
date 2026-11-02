@@ -17,9 +17,13 @@ public struct Me: Codable, Sendable, Equatable {
     public var identities: [Identity]?
     /// Данные от способов входа для анкеты (только до регистрации).
     public var prefill: Prefill?
+    /// Оферта сервиса: `nil` — старый сервер или анкета не заполнена.
+    public var offer: OfferStatus?
+    /// Сколько актов ждут подписи пользователя.
+    public var documentsAwaiting: Int?
 
     public init(userId: Int64? = nil, telegramId: Int64? = nil, isAdmin: Bool, registered: Bool, profile: Profile?,
-                identities: [Identity]? = nil, prefill: Prefill? = nil) {
+                identities: [Identity]? = nil, prefill: Prefill? = nil, offer: OfferStatus? = nil, documentsAwaiting: Int? = nil) {
         self.userId = userId
         self.telegramId = telegramId
         self.isAdmin = isAdmin
@@ -27,6 +31,8 @@ public struct Me: Codable, Sendable, Equatable {
         self.profile = profile
         self.identities = identities
         self.prefill = prefill
+        self.offer = offer
+        self.documentsAwaiting = documentsAwaiting
     }
 
     /// Стабильный идентификатор аккаунта (для старого сервера — Telegram ID).

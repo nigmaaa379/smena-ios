@@ -18,11 +18,13 @@ public struct Meta: Codable, Sendable, Equatable {
     public var company: CompanyMeta?
     /// Кошелёк: карты, пополнение по счёту (нет у старых версий сервера).
     public var wallet: WalletMeta?
+    /// Оферта и документы (нет у старых версий сервера).
+    public var documents: DocumentsMeta?
 
     public init(regions: [Region], categories: [ShiftCategory], rules: Rules, consentText: String,
                 timezone: String, botUsername: String, escrow: EscrowRules? = nil, disputeReasons: DisputeReasons? = nil,
                 auth: AuthSettings? = nil, tax: TaxMeta? = nil, company: CompanyMeta? = nil,
-                wallet: WalletMeta? = nil) {
+                wallet: WalletMeta? = nil, documents: DocumentsMeta? = nil) {
         self.regions = regions
         self.categories = categories
         self.rules = rules
@@ -35,6 +37,7 @@ public struct Meta: Codable, Sendable, Equatable {
         self.tax = tax
         self.company = company
         self.wallet = wallet
+        self.documents = documents
     }
 
     /// `bot_username` может быть `null`, если бот на сервере не настроен.
@@ -52,6 +55,7 @@ public struct Meta: Codable, Sendable, Equatable {
         tax = try c.decodeIfPresent(TaxMeta.self, forKey: .tax)
         company = try c.decodeIfPresent(CompanyMeta.self, forKey: .company)
         wallet = try c.decodeIfPresent(WalletMeta.self, forKey: .wallet)
+        documents = try c.decodeIfPresent(DocumentsMeta.self, forKey: .documents)
     }
 
     public var taxMeta: TaxMeta { tax ?? TaxMeta() }

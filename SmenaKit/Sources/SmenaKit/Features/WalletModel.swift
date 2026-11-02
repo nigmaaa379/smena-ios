@@ -175,6 +175,17 @@ public final class WalletModel {
         return true
     }
 
+    /// Счёт в PDF: ссылка с сервера открывается в браузере.
+    public func openInvoicePDF(_ topup: Topup) async {
+        guard let id = topup.documentId else { return }
+        guard let link = await attempt({ try await api.documentLink(id: id) }, onError: { notice = .error($0) }) else { return }
+        guard let url = SafeLinks.documentURL(link.url, apiBase: apiBase, allowHTTP: debugLinks) else {
+            notice = Notice("Сервер вернул некорректную ссылку на счёт. Обратитесь в поддержку.", style: .error)
+            return
+        }
+        externalURL = url
+    }
+
     public func cancelTopup(_ topup: Topup) async {
         guard topup.status == .awaiting else { return }
         guard let cancelled = await attempt({ try await api.cancelTopup(id: topup.id) }, onError: { notice = .error($0) }) else { return }

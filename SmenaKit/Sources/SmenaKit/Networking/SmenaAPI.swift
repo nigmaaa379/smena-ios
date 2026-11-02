@@ -98,6 +98,17 @@ public protocol SmenaAPI: Sendable {
     func createTopup(amount: Int) async throws -> Topup
     func cancelTopup(id: Int) async throws -> Topup
 
+    // Документы
+    /// Документы пользователя: `kind == nil` — все виды.
+    func documents(kind: DocumentKind?, offset: Int, limit: Int) async throws -> DocumentList
+    func document(id: Int) async throws -> SmenaDocument
+    /// Подписать акт простой электронной подписью.
+    func signDocument(id: Int) async throws -> SmenaDocument
+    /// Короткоживущая ссылка на PDF для браузера.
+    func documentLink(id: Int) async throws -> DocumentLink
+    /// Принять оферту редакции `version` (из `me.offer`).
+    func acceptOffer(version: String) async throws -> OfferAcceptance
+
     // Администратор
     func adminStats() async throws -> AdminStats
     func pendingEmployers() async throws -> [AdminUser]

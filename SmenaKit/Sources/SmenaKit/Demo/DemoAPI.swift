@@ -42,8 +42,10 @@ public actor DemoAPI: SmenaAPI {
     /// - Parameters:
     ///   - registeredAs: сразу зарегистрированный пользователь (для превью и тестов); `nil` — пройти регистрацию.
     ///   - latency: искусственная задержка, чтобы в демо были видны состояния загрузки.
+    ///   - offerAccepted: оферта уже принята (у готового профиля); `false` — показать экран принятия.
     public init(now: @escaping @Sendable () -> Date = Date.init, registeredAs role: Role? = nil,
-                signedIn: Bool = false, latency: Duration = .zero, npdRegistered: Bool = true) {
+                signedIn: Bool = false, latency: Duration = .zero, npdRegistered: Bool = true,
+                offerAccepted: Bool = true) {
         meta = DemoMeta.meta
         self.npdRegistered = npdRegistered
         clock = now
@@ -64,6 +66,7 @@ public actor DemoAPI: SmenaAPI {
         case nil:
             break
         }
+        if offerAccepted { store.documents.offerAcceptedAt = DemoDocuments.acceptedEarlier }
         self.store = store
     }
 
@@ -116,7 +119,7 @@ public actor DemoAPI: SmenaAPI {
     public func me() async throws -> Me {
         try await pause()
         try requireSession()
-        return me
+        return meView()
     }
 
     public func registerWorker(_ registration: WorkerRegistration) async throws -> Me {
@@ -131,7 +134,7 @@ public actor DemoAPI: SmenaAPI {
         try throwIfInvalid(issues)
         store.applyWorker(fullName: name!, birthDate: registration.birthDate, phone: phone!, city: registration.city,
                           inn: inn!, now: clock(), tax: taxForRegistration(clock()))
-        return me
+        return meView()
     }
 
     public func registerEmployer(_ registration: EmployerRegistration) async throws -> Me {
@@ -150,7 +153,7 @@ public actor DemoAPI: SmenaAPI {
         try throwIfInvalid(issues)
         store.applyEmployer(requisites: companyOf(checked.requisites!), contact: contact!, phone: phone!,
                             city: registration.city, now: clock())
-        return me
+        return meView()
     }
 
     public func updateProfile(_ update: ProfileUpdate) async throws -> Me {
@@ -179,7 +182,7 @@ public actor DemoAPI: SmenaAPI {
             // Реквизиты появились — повторяем застрявшие выплаты.
             for entry in payouts.values where entry.workerId == Self.userId { executePayout(entry.payout.id) }
         }
-        return me
+        return meView()
     }
 
     public func deleteAccount() async throws {
@@ -318,6 +321,7 @@ public actor DemoAPI: SmenaAPI {
         try await pause()
         let profile = try requireProfile()
         guard profile.isEmployer else { throw Self.error(403, "forbidden", "Создавать смены могут только работодатели.") }
+        try requireOffer()
         let clean = draft.trimmed()
         let issues = clean.issues(meta: meta, now: clock())
         if let message = issues.values.sorted().first {
@@ -393,6 +397,7 @@ public actor DemoAPI: SmenaAPI {
         try await pause()
         let profile = try requireProfile()
         guard profile.isWorker else { throw Self.error(403, "forbidden", "Записываться на смены могут только исполнители.") }
+        try requireOffer()
         guard !profile.blocked else {
             throw Self.error(403, "forbidden", "Аккаунт заблокирован за отмены или невыходы. Напишите в поддержку.")
         }

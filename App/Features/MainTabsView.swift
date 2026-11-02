@@ -59,5 +59,9 @@ struct MainTabsView: View {
         }
         .tint(Theme.pink)
         .environment(router)
+        // Сервер требует принять оферту: лист появляется сам, «Позже» откладывает его до следующего запуска.
+        .sheet(isPresented: Binding(get: { app.offerPrompt }, set: { if !$0 { app.offerPostponed = true } })) {
+            if let offer = app.me?.offer { OfferSheet(offer: offer) }
+        }
     }
 }

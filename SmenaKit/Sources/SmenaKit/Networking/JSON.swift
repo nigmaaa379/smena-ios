@@ -43,6 +43,8 @@ struct ListMeta: Decodable {
     let count: Int?
     let total: Int?
     let open: Int?
+    /// Документы: сколько актов ждут подписи.
+    let awaiting: Int?
 }
 
 struct ListEnvelope<Item: Decodable>: Decodable {

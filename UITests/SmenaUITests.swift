@@ -189,6 +189,55 @@ final class SmenaUITests: XCTestCase {
         snapshot("33-registered")
     }
 
+    func testDocuments() {
+        // Оферта ещё не принята: лист появляется сам после входа.
+        let app = launch(["-SmenaDemo", "worker", "-SmenaOfferPending"])
+        let later = app.buttons["offer.later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 15))
+        sleep(1)
+        snapshot("50-offer-sheet")
+        later.tap()
+
+        app.tabBars.buttons["Профиль"].tap()
+        let accept = app.buttons["profile.acceptOffer"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 10))
+        if !accept.isHittable { app.swipeUp() }
+        snapshot("51-profile-offer")
+        accept.tap()
+        let confirm = app.buttons["offer.accept"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        let documents = app.buttons["profile.documents"]
+        XCTAssertTrue(documents.waitForExistence(timeout: 10))
+        if !documents.isHittable { app.swipeUp() }
+        sleep(1)
+        snapshot("52-profile-documents")
+        documents.tap()
+
+        XCTAssertTrue(app.navigationBars["Документы"].waitForExistence(timeout: 10))
+        let rows = app.buttons.matching(identifier: "documents.row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("53-documents")
+        let toSign = rows.matching(NSPredicate(format: "label CONTAINS[c] %@", "Подпишите")).firstMatch
+        (toSign.exists ? toSign : rows.firstMatch).tap()
+        XCTAssertTrue(app.buttons["document.pdf"].waitForExistence(timeout: 10))
+        sleep(1)
+        snapshot("54-document-sheet")
+        let sign = app.buttons["document.sign"]
+        if sign.exists {
+            sign.tap()
+            let signed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: sign)
+            wait(for: [signed], timeout: 10)
+            sleep(1)
+            snapshot("55-document-signed")
+        }
+        app.buttons["Закрыть"].tap()
+        app.buttons["documents.filter.act"].tap()
+        sleep(1)
+        snapshot("56-documents-acts")
+    }
+
     func testDarkModeAndLargeText() {
         let app = launch(["-SmenaDemo", "worker", "-SmenaDark",
                           "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])

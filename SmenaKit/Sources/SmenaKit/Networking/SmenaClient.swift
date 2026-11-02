@@ -269,6 +269,26 @@ public final class SmenaClient: SmenaAPI {
     public func createTopup(amount: Int) async throws -> Topup { try await send(.post, "/wallet/topups", body: ["amount": amount]) }
     public func cancelTopup(id: Int) async throws -> Topup { try await send(.delete, "/wallet/topups/\(id)") }
 
+    // MARK: Документы
+
+    public func documents(kind: DocumentKind?, offset: Int, limit: Int) async throws -> DocumentList {
+        var query: [URLQueryItem] = []
+        if let kind { query.append(URLQueryItem(name: "kind", value: kind.rawValue)) }
+        query.append(URLQueryItem(name: "offset", value: String(offset)))
+        query.append(URLQueryItem(name: "limit", value: String(limit)))
+        let response = try await raw(.get, "/documents", query: query)
+        let envelope: ListEnvelope<SmenaDocument> = try decodeEnvelope(response)
+        return DocumentList(items: envelope.data, hasMore: envelope.meta?.hasMore ?? false, awaiting: envelope.meta?.awaiting ?? 0)
+    }
+
+    public func document(id: Int) async throws -> SmenaDocument { try await send(.get, "/documents/\(id)") }
+    public func signDocument(id: Int) async throws -> SmenaDocument { try await send(.post, "/documents/\(id)/sign") }
+    public func documentLink(id: Int) async throws -> DocumentLink { try await send(.post, "/documents/\(id)/link") }
+
+    public func acceptOffer(version: String) async throws -> OfferAcceptance {
+        try await send(.post, "/legal/offer/accept", body: ["version": version])
+    }
+
     // MARK: Администратор
 
     public func adminStats() async throws -> AdminStats { try await send(.get, "/admin/stats") }

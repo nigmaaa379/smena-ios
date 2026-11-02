@@ -41,7 +41,7 @@ extension DemoAPI {
         }
         profile.tax = taxForRegistration(clock())
         me.profile = profile
-        return me
+        return meView()
     }
 
     public func company() async throws -> Company {
@@ -67,7 +67,7 @@ extension DemoAPI {
         profile.companyName = company.displayName
         profile.displayName = company.displayName
         me.profile = profile
-        return me
+        return meView()
     }
 
     public func lookupCompany(inn: String) async throws -> CompanyLookup {

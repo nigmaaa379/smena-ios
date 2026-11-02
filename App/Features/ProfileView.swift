@@ -11,6 +11,8 @@ struct ProfileView: View {
     @State private var showTelegramLink = false
     @State private var unlinkTarget: Identity?
     @State private var showUnlink = false
+    @State private var showDocuments = false
+    @State private var showOffer = false
 
     var body: some View {
         NavigationStack {
@@ -24,10 +26,11 @@ struct ProfileView: View {
                         ProfileReceipt(profile: profile, telegramId: app.me?.telegramId)
                         if profile.isWorker, let tax = profile.tax { TaxCard(tax: tax) }
                         if profile.isEmployer { CompanyCard(company: profile.company) }
+                        documentsCard(profile)
                         settings(profile)
                         loginMethods
                         account
-                        documents
+                        legal
                         about
                     }
                 }
@@ -38,6 +41,9 @@ struct ProfileView: View {
             .navigationTitle("Профиль")
             .onAppear { syncFromProfile() }
             .onChange(of: app.profile) { syncFromProfile() }
+            .navigationDestination(isPresented: $showDocuments) {
+                DocumentsView(api: app.api, apiBase: AppEnvironment.serverURL) { await app.refreshMe() }
+            }
         }
         .confirmationDialog("Удалить аккаунт?", isPresented: $showDelete, titleVisibility: .visible) {
             Button("Удалить аккаунт и данные", role: .destructive) {
@@ -58,6 +64,47 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showServer) { ServerSettingsSheet() }
         .sheet(isPresented: $showTelegramLink) { TelegramLinkSheet(api: app.api) }
+        .sheet(isPresented: $showOffer) {
+            if let offer = app.me?.offer { OfferSheet(offer: offer) }
+        }
+    }
+
+    /// Оферта, договоры и акты: статус оферты, сколько актов ждут подписи, переход к списку.
+    private func documentsCard(_ profile: Profile) -> some View {
+        PaperCard {
+            sectionTitle("Документы")
+            if let offer = app.me?.offer {
+                if offer.needsAcceptance {
+                    InfoNote(text: DocumentText.offerWhy, systemImage: "doc.text", tone: .accent)
+                    Button {
+                        showOffer = true
+                    } label: {
+                        Label("Принять оферту", systemImage: "checkmark.seal")
+                    }
+                    .buttonStyle(.smena(.pink, compact: true))
+                    .accessibilityIdentifier("profile.acceptOffer")
+                } else if offer.accepted {
+                    LeaderRow(label: "Оферта", systemImage: "checkmark.seal") {
+                        Text(offer.acceptedAt.map { "Принята \(Format.dayMonth($0))" } ?? "Принята").marked()
+                    }
+                }
+            }
+            if let awaiting = app.me?.documentsAwaiting, awaiting > 0 {
+                LeaderRow("Ждут подписи", value: Format.count(awaiting, "акт", "акта", "актов"), systemImage: "hourglass")
+                    .accessibilityIdentifier("profile.documentsAwaiting")
+            }
+            Text("Договоры и акты по сменам\(profile.isEmployer ? ", счета на пополнение" : "") — в PDF.")
+                .font(.smena(.caption))
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showDocuments = true
+            } label: {
+                Label("Все документы", systemImage: "folder")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.documents")
+        }
     }
 
     /// Нет Telegram — бот не сможет присылать уведомления (только у нового сервера с несколькими способами входа).
@@ -196,9 +243,9 @@ struct ProfileView: View {
     }
 
     /// Документы на сайте сервера: те же ссылки указаны в карточке App Store.
-    private var documents: some View {
+    private var legal: some View {
         PaperCard {
-            sectionTitle("Документы")
+            sectionTitle("Правовая информация")
             Link(destination: AppEnvironment.serverURL.appending(path: "legal/privacy")) {
                 Label("Политика конфиденциальности", systemImage: "doc.text")
             }

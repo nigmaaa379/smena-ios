@@ -43,6 +43,8 @@ struct DemoStore {
     var disputes: [Int: Dispute] = [:]
     /// Кошелёк демо-пользователя: карты, номера СБП, счета, баланс компании.
     var wallet = DemoWallet()
+    /// Принятие оферты и подписанные акты.
+    var documents = DemoDocuments()
     private var nextId = 100
 
     static let noBank = "Исполнитель не указал банк для выплаты по СБП"
