@@ -209,8 +209,11 @@ public struct Topup: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var createdAt: Date
     public var paidAt: Date?
     public var invoice: Invoice
+    /// Счёт в PDF (`GET /documents/{id}`); `nil` — старый сервер.
+    public var documentId: Int?
 
-    public init(id: Int, number: String, amount: Int, status: TopupStatus, createdAt: Date, paidAt: Date? = nil, invoice: Invoice) {
+    public init(id: Int, number: String, amount: Int, status: TopupStatus, createdAt: Date, paidAt: Date? = nil, invoice: Invoice,
+                documentId: Int? = nil) {
         self.id = id
         self.number = number
         self.amount = amount
@@ -218,6 +221,7 @@ public struct Topup: Codable, Sendable, Equatable, Hashable, Identifiable {
         self.createdAt = createdAt
         self.paidAt = paidAt
         self.invoice = invoice
+        self.documentId = documentId
     }
 }
 
