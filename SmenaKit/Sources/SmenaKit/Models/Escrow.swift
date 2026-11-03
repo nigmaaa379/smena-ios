@@ -24,9 +24,16 @@ public struct Funding: Codable, Sendable, Equatable, Hashable {
     public var refundedAmount: Int?
     /// Чем оплачена (или оплачивается) смена: страница оплаты, сохранённая карта, баланс компании.
     public var source: FundingSource?
+    /// Расшифровка цены: выплаты, комиссия, опции и НДС. Старый сервер не присылает.
+    public var breakdown: PriceBreakdown?
+    /// Итог после смены: комиссия только по тем, кто вышел.
+    public var charged: PriceBreakdown?
+    /// Сколько сервис взял фактически (с НДС), когда расчёт по смене закрыт.
+    public var feeCharged: Int?
 
     public init(required: Bool = false, status: FundingStatus = .unfunded, amount: Int = 0, fee: Int = 0, total: Int = 0,
-                confirmationUrl: String? = nil, paidAt: Date? = nil, refundedAmount: Int? = nil, source: FundingSource? = nil) {
+                confirmationUrl: String? = nil, paidAt: Date? = nil, refundedAmount: Int? = nil, source: FundingSource? = nil,
+                breakdown: PriceBreakdown? = nil, charged: PriceBreakdown? = nil, feeCharged: Int? = nil) {
         self.required = required
         self.status = status
         self.amount = amount
@@ -36,6 +43,9 @@ public struct Funding: Codable, Sendable, Equatable, Hashable {
         self.paidAt = paidAt
         self.refundedAmount = refundedAmount
         self.source = source
+        self.breakdown = breakdown
+        self.charged = charged
+        self.feeCharged = feeCharged
     }
 }
 

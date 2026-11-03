@@ -309,7 +309,63 @@ enum DemoMeta {
     "message_max": 2000,
     "contact": "help@nasmenu.ru"
   },
-  "push": {"ios": false, "android": false}
+  "push": {"ios": false, "android": false},
+  "pricing": {
+    "mode": "tariffs",
+    "vat_pct": 22.0,
+    "new_pair_shifts": 3,
+    "free_hire_hours": 300,
+    "period_days": 30,
+    "tariffs": [
+      {
+        "code": "start",
+        "title": "Старт",
+        "monthly": 0,
+        "per_point": false,
+        "max_points": 1,
+        "new_pct": 15,
+        "team_pct": 6,
+        "guarantee_pct": 5,
+        "guarantee_included": false,
+        "hire_fee": 15000,
+        "audience": "Разовые смены"
+      },
+      {
+        "code": "business",
+        "title": "Бизнес",
+        "monthly": 4900,
+        "per_point": true,
+        "max_points": 20,
+        "new_pct": 12,
+        "team_pct": 3,
+        "guarantee_pct": 3,
+        "guarantee_included": false,
+        "hire_fee": 10000,
+        "audience": "От ~55 смен в месяц"
+      },
+      {
+        "code": "network",
+        "title": "Сеть",
+        "monthly": 14900,
+        "per_point": false,
+        "max_points": 5,
+        "new_pct": 10,
+        "team_pct": 2,
+        "guarantee_pct": 0,
+        "guarantee_included": true,
+        "hire_fee": 0,
+        "audience": "Сети и склады, до 5 точек"
+      }
+    ],
+    "extras": {
+      "instant_payout_pct": 1,
+      "urgent_fee": 199,
+      "insurance_fee": 29
+    },
+    "payout_delay_h": 24,
+    "early_access_min": 15,
+    "contacts_before_h": 2
+  }
 }
 """#
 
