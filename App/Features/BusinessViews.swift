@@ -34,9 +34,11 @@ struct TariffsView: View {
     @ViewBuilder
     private var content: some View {
         if let data = model.state {
-            CurrentTariffCard(sub: data.current, balance: data.balance, vatPct: data.vatPct)
+            CurrentTariffCard(sub: data.current, balance: data.balance, vatPct: data.vatPct, autopay: data.autopay)
             if !data.enabled {
                 InfoNote(text: "Тарифы пока не подключены: действует единая комиссия сервиса.")
+            } else if data.autopay.available {
+                AutopayToggle(model: model, autopay: data.autopay)
             }
             SectionHeading(text: "Тарифы")
                 .padding(.top, 6)
@@ -64,6 +66,7 @@ private struct CurrentTariffCard: View {
     let sub: Subscription
     let balance: Int
     let vatPct: Double
+    let autopay: Autopay
 
     var body: some View {
         ReceiptCard {
@@ -82,13 +85,43 @@ private struct CurrentTariffCard: View {
                 InfoNote(text: "С \(Format.dayMonth(until)) — тариф «\(next)». Передумали — подключите «\(sub.title)» снова.",
                          systemImage: "calendar")
             } else if let until = sub.until {
-                Text("Продлится \(Format.dayMonth(until)) с баланса, если на нём хватит денег (НДС \(BusinessText.percent(vatPct))).")
+                Text(renewal(until))
                     .font(.smena(.caption))
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityIdentifier("tariffs.current")
+    }
+
+    private func renewal(_ until: Date) -> String {
+        let source = autopay.isActive ? "с баланса, а если на нём не хватит — с карты" : "с баланса, если на нём хватит денег"
+        return "Продлится \(Format.dayMonth(until)) \(source) (НДС \(BusinessText.percent(vatPct)))."
+    }
+}
+
+/// Автопродление с карты: если на балансе не хватит, тариф продлится с основной карты компании.
+private struct AutopayToggle: View {
+    let model: TariffsModel
+    let autopay: Autopay
+
+    var body: some View {
+        ReceiptCard {
+            Toggle(isOn: Binding(get: { autopay.isActive }, set: { value in Task { await model.setAutopay(value) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Автопродление с карты")
+                        .font(.smena(.callout))
+                    Text(BusinessText.autopayHint(autopay))
+                        .font(.smena(.caption))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Theme.pink)
+            .frame(minHeight: 44)
+            .disabled(model.isSaving)
+        }
+        .accessibilityIdentifier("tariffs.autopay")
     }
 }
 
