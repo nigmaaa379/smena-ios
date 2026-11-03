@@ -202,10 +202,13 @@ public struct TariffsState: Codable, Sendable, Equatable {
     public var balance: Int
     /// Сколько списано при смене тарифа (только в ответе `POST /tariff`).
     public var charged: Int?
+    /// Автопродление с карты; старый сервер не присылает — продление только с баланса.
+    public var autopay: Autopay
 
     public init(enabled: Bool = false, vatPct: Double = 0, newPairShifts: Int = 3, freeHireHours: Int = 300,
                 periodDays: Int = 30, tariffs: [Tariff] = [], extras: PricingExtras = PricingExtras(),
-                current: Subscription = Subscription(), balance: Int = 0, charged: Int? = nil) {
+                current: Subscription = Subscription(), balance: Int = 0, charged: Int? = nil,
+                autopay: Autopay = Autopay()) {
         self.enabled = enabled
         self.vatPct = vatPct
         self.newPairShifts = newPairShifts
@@ -216,6 +219,7 @@ public struct TariffsState: Codable, Sendable, Equatable {
         self.current = current
         self.balance = balance
         self.charged = charged
+        self.autopay = autopay
     }
 
     public init(from decoder: Decoder) throws {
@@ -230,6 +234,51 @@ public struct TariffsState: Codable, Sendable, Equatable {
         current = try c.value(.current, or: Subscription())
         balance = try c.value(.balance, or: 0)
         charged = try c.decodeIfPresent(Int.self, forKey: .charged)
+        autopay = try c.value(.autopay, or: Autopay())
+    }
+}
+
+/// Карта компании, с которой продлевается тариф.
+public struct AutopayCard: Codable, Sendable, Equatable, Hashable {
+    public var id: Int
+    public var title: String
+
+    public init(id: Int, title: String = "") {
+        self.id = id
+        self.title = title
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        title = try c.value(.title, or: "")
+    }
+}
+
+/// Автопродление тарифа: в конце периода сервер списывает с баланса, а если не хватает — с сохранённой карты.
+/// `available` — на сервере подключены тарифы и оплата картой.
+public struct Autopay: Codable, Sendable, Equatable {
+    public var available: Bool
+    public var enabled: Bool
+    public var card: AutopayCard?
+    public var order: String
+
+    /// Включено и есть карта — тариф не прервётся, даже если на балансе не хватит.
+    public var isActive: Bool { enabled && card != nil }
+
+    public init(available: Bool = false, enabled: Bool = false, card: AutopayCard? = nil, order: String = "balance_then_card") {
+        self.available = available
+        self.enabled = enabled
+        self.card = card
+        self.order = order
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        available = try c.value(.available, or: false)
+        enabled = try c.value(.enabled, or: false)
+        card = try c.decodeIfPresent(AutopayCard.self, forKey: .card)
+        order = try c.value(.order, or: "balance_then_card")
     }
 }
 

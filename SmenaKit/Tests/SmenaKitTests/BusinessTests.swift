@@ -132,6 +132,25 @@ struct BusinessClientTests {
         #expect(transport.lastRequest?.httpMethod == "POST")
     }
 
+    @Test func decodesAutopayAndSendsToggle() async throws {
+        try transport.stub("POST", "/tariffs/autopay", body: """
+        {"data":{"enabled":true,"vat_pct":22.0,"tariffs":[],"current":{"tariff":"business","title":"Бизнес","points":1},
+          "balance":100,"autopay":{"available":true,"enabled":true,"card":{"id":7,"title":"Мир •• 4242"},
+          "order":"balance_then_card"}}}
+        """)
+        let api = await client()
+        let state = try await api.setAutopay(enabled: true, methodId: 7)
+        #expect(state.autopay.isActive && state.autopay.card == AutopayCard(id: 7, title: "Мир •• 4242"))
+        #expect(transport.lastRequest?.url?.path == "/api/v1/tariffs/autopay")
+        let sent = try body(transport.lastRequest)
+        #expect(sent["enabled"] as? Bool == true && sent["method_id"] as? Int == 7)
+        // Старый сервер без поля — продление только с баланса.
+        let old = try SmenaJSON.decoder().decode(TariffsState.self, from: Data(#"{"enabled":true}"#.utf8))
+        #expect(!old.autopay.available && !old.autopay.isActive)
+        #expect(BusinessText.autopayChanged(state.autopay) == "Автопродление включено: Мир •• 4242.")
+        #expect(BusinessText.autopayHint(old.autopay).hasPrefix("Сейчас тариф продлевается только с баланса"))
+    }
+
     @Test func decodesTeamLevelInstantAndQuote() async throws {
         try transport.stub("GET", "/team", body: """
         {"data":{"code":"ABCD2345","invite_url":"https://t.me/nasmenu_bot?start=team_ABCD2345","team_pct":6,"new_pct":15,
@@ -211,6 +230,50 @@ struct BusinessDemoTests {
             #expect(status(error) == 409)
         }
         #expect(try await api.tariffs().current.tariff == "start")
+    }
+
+    @Test func autopayRenewsFromCardWhenBalanceIsShort() async throws {
+        let clock = TestClock(now)
+        let api = DemoAPI(now: clock.closure, registeredAs: .employer)
+        let initial = try await api.tariffs()
+        #expect(initial.autopay.available && !initial.autopay.enabled)
+        let on = try await api.setAutopay(enabled: true, methodId: nil)
+        #expect(on.autopay.isActive && on.autopay.card?.title == "Мир •• 4242")
+        // «Сеть»: 18 178 ₽ из 30 000 — на продление баланса уже не хватит.
+        #expect(try await api.changeTariff(code: "network", points: 1).balance == 30_000 - 18_178)
+        clock.advance(minutes: 31 * 24 * 60)
+        let renewed = try await api.tariffs()
+        #expect(renewed.current.tariff == "network" && renewed.balance == 30_000 - 18_178)
+        let history = try await api.walletTransactions(offset: 0, limit: 50).items
+        #expect(history.contains { $0.kind == .subscription && $0.methodTitle == "Мир •• 4242" })
+        // Без карты автопродление выключается; включить снова нельзя, пока карту не привяжут.
+        let card = try #require(renewed.autopay.card)
+        try await api.removeMethod(id: card.id)
+        #expect(try await api.tariffs().autopay.enabled == false)
+        do {
+            _ = try await api.setAutopay(enabled: true, methodId: nil)
+            Issue.record("Ожидалась ошибка: нет карты")
+        } catch {
+            #expect(status(error) == 409)
+        }
+        do {
+            _ = try await api.setAutopay(enabled: true, methodId: 999)
+            Issue.record("Ожидалась ошибка: карта не найдена")
+        } catch {
+            #expect(status(error) == 404)
+        }
+        #expect(try await api.setAutopay(enabled: false, methodId: nil).autopay.enabled == false)
+    }
+
+    @Test func autopayToggleInTariffsModel() async throws {
+        let moment = now
+        let model = TariffsModel(api: DemoAPI(now: { moment }, registeredAs: .employer))
+        await model.load()
+        #expect(model.state?.autopay.isActive == false)
+        await model.setAutopay(true)
+        #expect(model.state?.autopay.isActive == true && model.notice?.text == "Автопродление включено: Мир •• 4242.")
+        await model.setAutopay(false)
+        #expect(model.state?.autopay.isActive == false && model.notice?.style == .success)
     }
 
     @Test func fundingUsesTariffBreakdown() async throws {
