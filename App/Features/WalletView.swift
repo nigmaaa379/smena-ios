@@ -5,6 +5,7 @@ import UIKit
 /// Кошелёк. Исполнитель: сколько гарантировано и выплачено, куда выплачивать (СБП, карта), история.
 /// Компания: баланс, карты для оплаты смен, пополнение по счёту, история.
 struct WalletView: View {
+    @Environment(AppModel.self) private var app
     @State private var model: WalletModel
     @State private var showSbp = false
     @State private var methodTarget: PaymentMethod?
@@ -28,6 +29,7 @@ struct WalletView: View {
                                 InfoNote(text: hint, systemImage: "exclamationmark.circle.fill", tone: .accent)
                                     .accessibilityIdentifier("wallet.payoutHint")
                             }
+                            instantPayouts
                             payoutMethods(wallet)
                         } else {
                             employerBalance(wallet)
@@ -105,6 +107,35 @@ struct WalletView: View {
             ReceiptTotal(label: "К выплате", value: Format.money(summary.pending))
         }
         .accessibilityIdentifier("wallet.summary")
+    }
+
+    /// «Получить сейчас»: выплаты, которые иначе уйдут через `payout_delay_h` часов.
+    @ViewBuilder
+    private var instantPayouts: some View {
+        if !model.instantPayouts.isEmpty {
+            let free = app.profile?.level?.instantFree == true
+            let pct = app.meta?.pricingInfo.extras.instantPayoutPct ?? 1
+            SectionHeading(text: "Можно получить сейчас")
+                .padding(.top, 8)
+            ForEach(model.instantPayouts) { payout in
+                PaperCard {
+                    LeaderRow(payout.shift.title, value: Format.money(payout.amount), systemImage: "rublesign.circle")
+                    if let availableAt = payout.availableAt {
+                        Text("Без удержаний придёт \(Format.dateTime(availableAt)).")
+                            .font(.smena(.caption))
+                            .foregroundStyle(Theme.inkSoft)
+                    }
+                    AsyncButton {
+                        await model.takeNow(payout)
+                    } label: {
+                        Label(BusinessText.instantLabel(payout, free: free, pct: pct), systemImage: "bolt.fill")
+                    }
+                    .buttonStyle(.smena(.pink, compact: true))
+                    .disabled(model.takingId != nil)
+                    .accessibilityIdentifier("wallet.instant")
+                }
+            }
+        }
     }
 
     @ViewBuilder

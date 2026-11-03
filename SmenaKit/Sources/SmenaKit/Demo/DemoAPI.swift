@@ -63,9 +63,11 @@ public actor DemoAPI: SmenaAPI {
                 requisites: DemoStore.demoCompany(inn: "7707083893", name: "ООО «Южный склад»", signatory: "Олег Савченко"),
                 contact: "Олег Савченко", phone: "+79787654321", city: "Симферополь", now: start)
             store.seedEmployerWallet(now: start)
+            store.seedEmployerTeam(now: start)
         case nil:
             break
         }
+        if role == .worker { store.seedWorkerTeams(now: start, city: "Симферополь") }
         if offerAccepted { store.documents.offerAcceptedAt = DemoDocuments.acceptedEarlier }
         if role != nil { Self.seedSupport(&store.support, meta: DemoMeta.meta.supportMeta, now: start) }
         self.store = store
@@ -170,6 +172,13 @@ public actor DemoAPI: SmenaAPI {
             }
         }
         if let notify = update.notifyNew { profile.notifyNew = notify }
+        if let instant = update.instantPayouts {
+            if profile.isWorker {
+                store.business.instantPayouts = instant
+            } else {
+                issues["instant_payouts"] = "Мгновенные выплаты — для исполнителей."
+            }
+        }
         if let bank = update.payoutBank {
             if bank.isEmpty {
                 profile.payoutBank = nil
@@ -293,6 +302,7 @@ public actor DemoAPI: SmenaAPI {
         let minBook = TimeInterval(meta.rules.minBookBeforeMin * 60)
         let open = shifts.values
             .filter { $0.shift.city == target && $0.shift.status == .open && $0.ownerId != Self.userId }
+            .filter { !$0.shift.teamOnly || store.inTeam($0.ownerId, Self.userId) }
             .filter { $0.shift.startsAt.timeIntervalSince(now) >= minBook }
             .filter { !fundingRequired || $0.shift.isFunded }
             .filter { category == nil || $0.shift.category == category }
@@ -332,6 +342,10 @@ public actor DemoAPI: SmenaAPI {
         guard let category = meta.category(clean.category), let region = meta.region(ofCity: clean.city) else {
             throw Self.error(422, "rule_violation", "Выберите категорию и город.")
         }
+        guard ["all", "team"].contains(draft.audience) else {
+            throw Self.error(422, "rule_violation", "Кому показывать смену: всем или только своей команде.")
+        }
+        let paidOptions = pricing.enabled
         let id = store.makeId()
         let shift = Shift(id: id, title: clean.title, category: category.code, categoryTitle: category.title,
                           region: region.name, city: clean.city, address: clean.address, lat: clean.lat, lon: clean.lon,
@@ -339,7 +353,9 @@ public actor DemoAPI: SmenaAPI {
                           description: clean.description,
                           employer: EmployerSummary(name: profile.displayName, rating: profile.rating,
                                                     ratingCount: profile.ratingCount),
-                          checkinCode: String(format: "%04d", 1000 + id % 9000), funded: !escrowRules.enabled)
+                          checkinCode: String(format: "%04d", 1000 + id % 9000), funded: !escrowRules.enabled,
+                          audience: draft.audience, guarantee: paidOptions && draft.guarantee,
+                          urgent: paidOptions && draft.urgent, insurance: paidOptions && draft.insurance)
         let stored = StoredShift(shift: shift, ownerId: Self.userId)
         shifts[id] = stored
         return ownerView(stored)
@@ -380,14 +396,17 @@ public actor DemoAPI: SmenaAPI {
             .sorted { $0.record.createdAt < $1.record.createdAt }
             .map { stored in
                 let person = people[stored.workerId]
+                let owned = shifts[shiftId]
+                let open = owned.map { store.contactsOpen(Self.userId, stored.workerId, shift: $0.shift, now: clock()) } ?? true
                 return RosterEntry(
                     id: stored.record.id, status: stored.record.status, createdAt: stored.record.createdAt,
                     checkinAt: stored.record.checkinAt, checkoutAt: stored.record.checkoutAt,
                     rated: stored.ratedByEmployer,
                     worker: RosterWorker(name: person?.profile.fullName ?? "Исполнитель",
-                                         phone: person?.profile.phone ?? "+79780000000",
+                                         phone: open ? person?.profile.phone ?? "+79780000000" : "",
                                          rating: person?.profile.rating, ratingCount: person?.profile.ratingCount ?? 0,
-                                         strikes: person?.profile.strikes ?? 0),
+                                         strikes: person?.profile.strikes ?? 0, id: stored.workerId, phoneHidden: !open,
+                                         level: pricing.enabled ? store.workerLevel(stored.workerId, now: clock()).code : nil),
                     escrow: escrow(of: stored), dispute: dispute(forBooking: stored.record.id),
                     canDispute: canDispute(stored, party: .employer))
             }
@@ -410,6 +429,9 @@ public actor DemoAPI: SmenaAPI {
         let shift = store.withCounts(stored.shift)
         let now = clock()
         guard shift.status == .open else { throw Self.error(409, "conflict", "Смена отменена работодателем.") }
+        if shift.teamOnly && !store.inTeam(stored.ownerId, Self.userId) {
+            throw Self.error(403, "forbidden", "Эта смена — только для своей команды компании.")
+        }
         if fundingRequired && !shift.isFunded {
             throw Self.error(409, "conflict", "Работодатель ещё не оплатил смену — запись откроется после оплаты.")
         }
@@ -572,7 +594,8 @@ public actor DemoAPI: SmenaAPI {
             paid: mine.filter { $0.status == .paid }.reduce(0) { $0 + $1.amount },
             month: mine.filter { $0.createdAt >= monthStart }.reduce(0) { $0 + $1.amount },
             completed: completed, payoutBank: profile.payoutBank, payoutPhone: profile.phone,
-            recent: mine.sorted { $0.createdAt > $1.createdAt }.prefix(10).map { $0 }, guaranteed: guaranteedForMe())
+            recent: mine.sorted { $0.createdAt > $1.createdAt }.prefix(10).map { store.payoutView($0) },
+            guaranteed: guaranteedForMe())
     }
 
     // MARK: Администратор

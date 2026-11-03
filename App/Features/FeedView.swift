@@ -165,6 +165,7 @@ struct ShiftCard: View {
             if shift.isFunded {
                 GuaranteedBadge()
             }
+            ShiftBadges(shift: shift)
             LeaderRow(Format.shiftWhen(start: shift.startsAt, end: shift.endsAt, now: now),
                       value: Format.hours(shift.hours), systemImage: "clock")
             Label {

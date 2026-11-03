@@ -26,9 +26,18 @@ public struct Payout: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var shift: PayoutShift
     /// Почему автоматическая выплата ещё не прошла (например, не указан банк).
     public var error: String?
+    /// Сколько придёт на счёт: сумма за вычетом платы за мгновенную выплату. Старый сервер не присылает.
+    public var net: Int?
+    public var instant: Bool?
+    public var instantFee: Int?
+    /// Обычная выплата уходит не раньше этого времени.
+    public var availableAt: Date?
+    /// Можно забрать сразу («Получить сейчас»).
+    public var canInstant: Bool?
 
     public init(id: Int, amount: Int, status: PayoutStatus, createdAt: Date, paidAt: Date? = nil, shift: PayoutShift,
-                error: String? = nil) {
+                error: String? = nil, net: Int? = nil, instant: Bool = false, instantFee: Int = 0,
+                availableAt: Date? = nil, canInstant: Bool = false) {
         self.id = id
         self.amount = amount
         self.status = status
@@ -36,7 +45,17 @@ public struct Payout: Codable, Sendable, Equatable, Hashable, Identifiable {
         self.paidAt = paidAt
         self.shift = shift
         self.error = error
+        self.net = net ?? amount
+        self.instant = instant
+        self.instantFee = instantFee
+        self.availableAt = availableAt
+        self.canInstant = canInstant
     }
+
+    /// Придёт на счёт.
+    public var netAmount: Int { net ?? amount }
+    public var isInstant: Bool { instant ?? false }
+    public var isInstantAvailable: Bool { canInstant ?? false }
 }
 
 /// Заработок исполнителя: начислено к выплате, выплачено, за месяц.

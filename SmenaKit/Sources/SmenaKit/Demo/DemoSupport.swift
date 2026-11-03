@@ -61,6 +61,11 @@ extension DemoAPI {
         store.support.devices.remove(token)
     }
 
+    /// В демо отчёты никуда не уходят — сервер их не увидит.
+    public func reportCrash(_ report: CrashReport) async throws -> CrashAck {
+        CrashAck()
+    }
+
     // MARK: Поддержка
 
     public func supportTickets(offset: Int, limit: Int) async throws -> SupportTickets {

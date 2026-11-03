@@ -23,11 +23,14 @@ public struct Meta: Codable, Sendable, Equatable {
     /// Поддержка и пуши (нет у старых версий сервера).
     public var support: SupportMeta?
     public var push: PushMeta?
+    /// Тарифы и опции смены (нет у старых версий сервера — там одна комиссия `escrow.fee_pct`).
+    public var pricing: PricingInfo?
 
     public init(regions: [Region], categories: [ShiftCategory], rules: Rules, consentText: String,
                 timezone: String, botUsername: String, escrow: EscrowRules? = nil, disputeReasons: DisputeReasons? = nil,
                 auth: AuthSettings? = nil, tax: TaxMeta? = nil, company: CompanyMeta? = nil,
-                wallet: WalletMeta? = nil, documents: DocumentsMeta? = nil, support: SupportMeta? = nil, push: PushMeta? = nil) {
+                wallet: WalletMeta? = nil, documents: DocumentsMeta? = nil, support: SupportMeta? = nil, push: PushMeta? = nil,
+                pricing: PricingInfo? = nil) {
         self.regions = regions
         self.categories = categories
         self.rules = rules
@@ -43,6 +46,7 @@ public struct Meta: Codable, Sendable, Equatable {
         self.documents = documents
         self.support = support
         self.push = push
+        self.pricing = pricing
     }
 
     /// `bot_username` может быть `null`, если бот на сервере не настроен.
@@ -63,9 +67,12 @@ public struct Meta: Codable, Sendable, Equatable {
         documents = try c.decodeIfPresent(DocumentsMeta.self, forKey: .documents)
         support = try c.decodeIfPresent(SupportMeta.self, forKey: .support)
         push = try c.decodeIfPresent(PushMeta.self, forKey: .push)
+        pricing = try c.decodeIfPresent(PricingInfo.self, forKey: .pricing)
     }
 
     public var supportMeta: SupportMeta { support ?? SupportMeta() }
+
+    public var pricingInfo: PricingInfo { pricing ?? PricingInfo() }
 
     public var taxMeta: TaxMeta { tax ?? TaxMeta() }
     public var companyMeta: CompanyMeta { company ?? CompanyMeta() }

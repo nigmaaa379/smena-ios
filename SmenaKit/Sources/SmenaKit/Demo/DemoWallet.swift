@@ -27,6 +27,20 @@ struct DemoWallet {
 
     var awaiting: Int { topups.values.filter { $0.status == .awaiting }.reduce(0) { $0 + $1.amount } }
 
+    /// Действующая карта компании для оплаты: конкретная или основная (если основной нет — первая).
+    func paymentCard(_ id: Int? = nil) -> PaymentMethod? {
+        let cards = methods(.payment).filter { $0.type == .card && $0.isActive }
+        if let id { return cards.first { $0.id == id } }
+        return cards.first(where: \.isDefault) ?? cards.first
+    }
+
+    /// Списание с сохранённой карты (автопродление тарифа): баланс не меняется, в истории — строка с картой.
+    mutating func chargeCard(_ kind: TransactionKind, title: String, amount: Int, card: PaymentMethod, id: Int, at: Date) {
+        guard amount > 0 else { return }
+        balanceLedger.append(WalletTransaction(id: "autopay-\(id)", kind: kind, title: title, amount: -amount, status: .done,
+                                               statusTitle: "Списано с карты", at: at, methodTitle: card.title))
+    }
+
     mutating func credit(_ paid: Topup, at: Date) {
         balanceAvailable += paid.amount
         balanceLedger.append(WalletTransaction(id: "topup-\(paid.id)", kind: .topup, title: "Пополнение по счёту \(paid.number)",
@@ -149,6 +163,8 @@ extension DemoAPI {
             next.isDefault = true
             store.wallet.methods[next.id] = next
         }
+        // Без карты автопродление выключается — как на сервере.
+        if store.business.autopayCard == id { store.business.autopayCard = nil }
     }
 
     public func createTopup(amount: Int) async throws -> Topup {

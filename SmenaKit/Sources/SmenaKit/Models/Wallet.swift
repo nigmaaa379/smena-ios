@@ -75,6 +75,10 @@ public enum TransactionKind: String, Codable, Sendable, Hashable {
     case shiftPayment = "shift_payment"
     case refund
     case topup
+    /// Оплата тарифа компании.
+    case subscription
+    /// Перевод исполнителя в штат (или возврат платы).
+    case hire
     /// Новый вид операции, которого приложение ещё не знает (показываем название и сумму с сервера).
     case other
 

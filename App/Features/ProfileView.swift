@@ -14,6 +14,10 @@ struct ProfileView: View {
     @State private var showDocuments = false
     @State private var showOffer = false
     @State private var showSupport = false
+    @State private var showTariffs = false
+    @State private var showTeam = false
+    @State private var showWorkerTeams = false
+    @State private var instantPayouts = false
 
     var body: some View {
         NavigationStack {
@@ -29,6 +33,13 @@ struct ProfileView: View {
                         if profile.isEmployer { CompanyCard(company: profile.company) }
                         documentsCard(profile)
                         supportCard
+                        if app.meta?.pricingInfo.enabled == true {
+                            if profile.isEmployer {
+                                BusinessCard(sub: profile.tariff, openTariffs: { showTariffs = true }, openTeam: { showTeam = true })
+                            } else if profile.isWorker {
+                                LevelEntryCard(level: profile.level) { showWorkerTeams = true }
+                            }
+                        }
                         settings(profile)
                         loginMethods
                         account
@@ -48,6 +59,15 @@ struct ProfileView: View {
             }
             .navigationDestination(isPresented: $showSupport) {
                 SupportView(api: app.api) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showTariffs) {
+                TariffsView(api: app.api) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showTeam) {
+                TeamView(api: app.api) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showWorkerTeams) {
+                WorkerTeamsView(api: app.api) { await app.refreshMe() }
             }
         }
         .confirmationDialog("Удалить аккаунт?", isPresented: $showDelete, titleVisibility: .visible) {
@@ -204,6 +224,7 @@ struct ProfileView: View {
         guard let profile = app.profile else { return }
         city = profile.city
         notifyNew = profile.notifyNew
+        instantPayouts = profile.instantPayouts ?? false
     }
 
     private func settings(_ profile: Profile) -> some View {
@@ -237,6 +258,30 @@ struct ProfileView: View {
                     guard notifyNew != profile.notifyNew else { return }
                     Task {
                         if !(await app.updateProfile(ProfileUpdate(notifyNew: notifyNew))) { syncFromProfile() }
+                    }
+                }
+                if let pricing = app.meta?.pricingInfo, pricing.enabled, pricing.payoutDelayH > 0 {
+                    Toggle(isOn: $instantPayouts) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Мгновенные выплаты")
+                                .font(.smena(.callout))
+                            Text(profile.level?.instantFree == true
+                                 ? "Деньги сразу после подтверждения смены — для «Надёжных» бесплатно"
+                                 : "Деньги сразу после подтверждения смены за \(BusinessText.percent(pricing.extras.instantPayoutPct)); "
+                                    + "без этого — через \(pricing.payoutDelayH)\(Format.nbsp)ч")
+                                .font(.smena(.caption))
+                                .foregroundStyle(Theme.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(Theme.pink)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("profile.instantPayouts")
+                    .onChange(of: instantPayouts) {
+                        guard instantPayouts != (profile.instantPayouts ?? false) else { return }
+                        Task {
+                            if !(await app.updateProfile(ProfileUpdate(instantPayouts: instantPayouts))) { syncFromProfile() }
+                        }
                     }
                 }
             }

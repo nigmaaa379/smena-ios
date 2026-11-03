@@ -266,6 +266,12 @@ private struct BookingTicket: View {
                 .buttonStyle(.smena(.outline))
                 .accessibilityIdentifier("booking.dispute")
             }
+            if let opensAt = booking.contactsOpenAt, Dial.url(booking.employerPhone ?? "") == nil {
+                Text("Телефон компании откроется \(Format.dateTime(opensAt)) — за 2 часа до начала.")
+                    .font(.smena(.caption))
+                    .foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 10) {
                 if let phone = booking.employerPhone, let url = Dial.url(phone) {
                     Link(destination: url) {

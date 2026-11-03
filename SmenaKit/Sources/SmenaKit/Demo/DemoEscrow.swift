@@ -160,7 +160,12 @@ extension DemoAPI {
         guard rules.enabled else { return nil }
         let shift = stored.shift
         let amount = shift.pay * shift.slots
-        let fee = Int((Double(amount * rules.feePct) / 100).rounded())
+        // С тарифами — расшифровка цены: комиссия новой пары (или команды), опции и НДС, как на сервере.
+        let breakdown: PriceBreakdown? = pricing.enabled
+            ? Pricing.quote(pay: shift.pay, slots: shift.slots, guarantee: shift.hasGuarantee, urgent: shift.isUrgent,
+                            insurance: shift.hasInsurance, teamOnly: shift.teamOnly, rates: pricingRates())
+            : nil
+        let fee = breakdown?.fee ?? Int((Double(amount * rules.feePct) / 100).rounded())
         let records = bookings.values.filter { $0.record.shiftId == shift.id }
         let finished = shift.status == .cancelled || (
             shift.endsAt <= clock() && !records.contains { $0.record.status.isActive }
@@ -171,7 +176,7 @@ extension DemoAPI {
         return Funding(required: rules.required, status: status, amount: amount, fee: fee, total: amount + fee,
                        paidAt: shift.isFunded ? stored.paidAt ?? shift.startsAt.addingTimeInterval(-2 * 86_400) : nil,
                        refundedAmount: settled ? max(0, amount + fee - spent) : nil,
-                       source: shift.isFunded ? stored.source : nil)
+                       source: shift.isFunded ? stored.source : nil, breakdown: breakdown)
     }
 
     func dispute(forBooking bookingId: Int) -> Dispute? {

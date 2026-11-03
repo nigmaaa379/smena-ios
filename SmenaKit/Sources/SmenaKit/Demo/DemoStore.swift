@@ -47,6 +47,8 @@ struct DemoStore {
     var documents = DemoDocuments()
     /// Обращения в поддержку и токены устройств.
     var support = DemoSupport()
+    /// Тариф компании, своя команда, предложения перейти в штат.
+    var business = DemoBusiness()
     private var nextId = 100
 
     static let noBank = "Исполнитель не указал банк для выплаты по СБП"
@@ -444,8 +446,11 @@ extension DemoAPI {
         }
         var shift = store.withCounts(owned.shift)
         shift.checkinCode = nil
-        let phone = stored.record.status.isActive ? people[owned.ownerId]?.profile.phone ?? "+79785550050" : nil
-        return Booking(record: recordWithRating(stored), shift: shift, employerPhone: phone)
+        let active = stored.record.status.isActive
+        let open = store.contactsOpen(owned.ownerId, Self.userId, shift: owned.shift, now: clock())
+        let phone = active && open ? people[owned.ownerId]?.profile.phone ?? "+79785550050" : nil
+        return Booking(record: recordWithRating(stored), shift: shift, employerPhone: phone,
+                       contactsOpenAt: active && !open ? store.contactsOpenAt(owned.shift) : nil)
     }
 
     func allPeople() -> [DemoPerson] {
