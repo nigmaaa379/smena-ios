@@ -192,6 +192,9 @@ private struct RosterEntryCard: View {
                 Spacer(minLength: 0)
                 StatusBadge(entry.status, roster: true)
             }
+            if entry.worker.level == .reliable {
+                StatusBadge(title: "Надёжный", tone: .positive)
+            }
             if entry.checkinAt != nil || entry.checkoutAt != nil {
                 TickRow(title: "Пришёл", value: entry.checkinAt.map(Format.time), done: entry.checkinAt != nil)
                 TickRow(title: "Ушёл", value: entry.checkoutAt.map(Format.time), done: entry.checkoutAt != nil)
@@ -240,6 +243,11 @@ private struct RosterEntryCard: View {
                     }
                     .buttonStyle(.smena(.outline, compact: true))
                     .accessibilityLabel("Позвонить \(entry.worker.name)")
+                } else if entry.worker.isPhoneHidden {
+                    Text(BusinessText.contactsHidden)
+                        .font(.smena(.caption))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .disabled(isBusy)
@@ -280,6 +288,17 @@ private struct FundingCard: View {
                 .font(.smena(.caption))
                 .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
+            if let b = funding.breakdown, b.fee > 0 {
+                LeaderRow("Комиссия \(BusinessText.percent(b.commissionPct))", value: Format.money(b.commission),
+                          systemImage: "percent")
+                if b.guarantee > 0 { LeaderRow("Гарантия выхода", value: Format.money(b.guarantee), systemImage: "shield") }
+                if b.urgent > 0 { LeaderRow("Срочно", value: Format.money(b.urgent), systemImage: "bolt") }
+                if b.insurance > 0 { LeaderRow("Страховка", value: Format.money(b.insurance), systemImage: "cross.case") }
+                if b.vat > 0 { LeaderRow("НДС", value: Format.money(b.vat)) }
+            }
+            if let charged = funding.feeCharged {
+                LeaderRow("Услуги по факту", value: Format.money(charged), systemImage: "checkmark.circle")
+            }
             if funding.status == .funded {
                 Text("Подтвердите смену — оплата сразу уйдёт исполнителю по СБП. Без подтверждения она уйдёт автоматически "
                      + "через \(Format.count(autoReleaseH, "час", "часа", "часов")) после окончания смены.")

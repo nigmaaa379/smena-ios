@@ -15,8 +15,8 @@ struct ShiftFormView: View {
 
     private enum Field: Hashable { case title, address, pay, description }
 
-    init(api: any SmenaAPI, meta: Meta, city: String, onCreated: @escaping (Shift) -> Void) {
-        let form = ShiftFormModel(api: api, meta: meta, city: city)
+    init(api: any SmenaAPI, meta: Meta, city: String, tariff: Subscription? = nil, onCreated: @escaping (Shift) -> Void) {
+        let form = ShiftFormModel(api: api, meta: meta, city: city, tariff: tariff)
         _model = State(initialValue: form)
         _camera = State(initialValue: .region(Self.region(lat: form.lat, lon: form.lon)))
         _payText = State(initialValue: String(form.pay))
@@ -37,6 +37,7 @@ struct ShiftFormView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     placeCard
                     timeCard
+                    if model.tariffsEnabled { priceCard }
                     if let error = model.errorMessage {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .font(.smena(.callout))
@@ -46,7 +47,8 @@ struct ShiftFormView: View {
                     }
                     if model.needsPrepayment {
                         InfoNote(text: "Смену нужно оплатить заранее: \(Format.money(model.prepaymentTotal)) за "
-                                 + "\(Format.count(model.slots, "место", "места", "мест")). Деньги хранятся у платёжного партнёра "
+                                 + "\(Format.count(model.slots, "место", "места", "мест"))"
+                                 + (model.tariffsEnabled ? " и услуги сервиса" : "") + ". Деньги хранятся у платёжного партнёра "
                                  + "и уходят исполнителям по СБП только после смены. Неиспользованное вернём.",
                                  systemImage: "checkmark.shield.fill", tone: .accent)
                             .accessibilityIdentifier("form.prepayment")
@@ -251,6 +253,57 @@ struct ShiftFormView: View {
         .tint(Theme.pink)
     }
 
+    // MARK: Опции и цена
+
+    /// Опции смены и расшифровка цены по тарифу компании — те же формулы, что на сервере.
+    private var priceCard: some View {
+        @Bindable var model = model
+        let b = model.breakdown
+        let rates = model.rates
+        let extras = model.meta.pricingInfo.extras
+        let tariffTitle = model.tariff?.title ?? model.meta.pricingInfo.tariff(nil)?.title ?? "Старт"
+        return ReceiptCard {
+            ReceiptTitle(text: "Опции и цена")
+            OptionToggle(title: "Гарантия выхода",
+                         hint: model.guaranteeIncluded ? "Входит в тариф «\(tariffTitle)»: замена или возврат денег"
+                             : "+\(BusinessText.percent(rates.guaranteePct)) — найдём замену или вернём деньги за невыход",
+                         isOn: Binding(get: { model.guarantee || model.guaranteeIncluded },
+                                       set: { if !model.guaranteeIncluded { model.guarantee = $0 } }))
+                .disabled(model.guaranteeIncluded)
+                .accessibilityIdentifier("form.guarantee")
+            OptionToggle(title: "Срочно", hint: "+\(Format.money(extras.urgentFee)) — наверх ленты и рассылка сразу",
+                         isOn: $model.urgent)
+                .accessibilityIdentifier("form.urgent")
+            OptionToggle(title: "Страховка от несчастного случая",
+                         hint: "\(Format.money(extras.insuranceFee)) за человека на смену", isOn: $model.insurance)
+                .accessibilityIdentifier("form.insurance")
+            OptionToggle(title: "Только своей команде",
+                         hint: "Комиссия \(BusinessText.percent(rates.teamPct)) вместо \(BusinessText.percent(rates.newPct)); "
+                             + "увидят только исполнители из команды",
+                         isOn: $model.teamOnly)
+                .accessibilityIdentifier("form.teamOnly")
+            DashedDivider()
+            LeaderRow("Выплаты исполнителям", value: Format.money(b.amount), systemImage: "person.2")
+            LeaderRow("Комиссия \(BusinessText.percent(b.commissionPct))", value: Format.money(b.commission),
+                      systemImage: "rublesign.circle")
+            if b.guarantee > 0 { LeaderRow("Гарантия выхода", value: Format.money(b.guarantee), systemImage: "shield") }
+            if b.urgent > 0 { LeaderRow("Срочно", value: Format.money(b.urgent), systemImage: "bolt") }
+            if b.insurance > 0 { LeaderRow("Страховка", value: Format.money(b.insurance), systemImage: "cross.case") }
+            if b.vat > 0 { LeaderRow("НДС \(BusinessText.percent(rates.vatPct)) на услуги", value: Format.money(b.vat)) }
+            DoubleRule()
+            ReceiptTotal(label: "Итого", value: Format.money(b.total))
+            Text(model.teamOnly
+                 ? "Тариф «\(tariffTitle)». Смену увидят и возьмут только исполнители вашей команды."
+                 : "Тариф «\(tariffTitle)». В резерв — по ставке новой пары; за исполнителей из своей команды спишется "
+                    + "\(BusinessText.percent(rates.teamPct)), разница вернётся после смены. Никто не вышел — услуги не оплачиваются.")
+                .font(.smena(.caption))
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Theme.pink)
+        .accessibilityIdentifier("form.price")
+    }
+
     private func moveCamera() {
         camera = .region(Self.region(lat: model.lat, lon: model.lon))
     }
@@ -265,5 +318,26 @@ struct ShiftFormView: View {
         } catch {
             locationIssue = "Геопозиция недоступна. Поставьте метку на карте вручную."
         }
+    }
+}
+
+/// Переключатель опции смены: название и цена под ним.
+private struct OptionToggle: View {
+    let title: String
+    let hint: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.smena(.callout))
+                Text(hint)
+                    .font(.smena(.caption))
+                    .foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(minHeight: 44)
     }
 }
