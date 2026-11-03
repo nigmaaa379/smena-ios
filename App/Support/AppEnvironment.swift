@@ -6,8 +6,9 @@ enum AppEnvironment {
     private static let serverKey = "smena.serverURL"
 
     /// Адрес из настроек приложения или из Info.plist (`SMENA_API_BASE_URL` в xcconfig).
+    /// Сохранённое значение проверяется заново: испорченное (или с HTTP на внешний хост) игнорируется.
     static var serverURL: URL {
-        if let saved = UserDefaults.standard.string(forKey: serverKey), let url = URL(string: saved) {
+        if let saved = UserDefaults.standard.string(forKey: serverKey), case .success(let url) = ServerAddress.parse(saved) {
             return url
         }
         if let bundled = Bundle.main.object(forInfoDictionaryKey: "SmenaAPIBaseURL") as? String,
@@ -34,10 +35,32 @@ enum AppEnvironment {
         return (true, Role(rawValue: arguments[index + 1]))
     }
 
+    /// Sign in with Apple включён в сборке (`SMENA_APPLE_SIGN_IN = YES` в xcconfig и возможность в профиле подписи).
+    static var appleSignInEnabled: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "SmenaAppleSignIn") as? String)?.uppercased() == "YES"
+    }
+
+    /// Пуш-уведомления включены в сборке (`SMENA_PUSH = YES` в xcconfig и возможность Push Notifications в подписи).
+    static var pushEnabled: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "SmenaPush") as? String)?.uppercased() == "YES"
+    }
+
+    /// Отладочная сборка: тестовый сервер может сам изображать страницу Яндекс ID / VK ID.
+    static var isDebugBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static var isUITesting: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaUITests") }
 
     /// `-SmenaOfflineLogin` — экран входа без сервера (демо-API без сессии), для скриншотов.
     static var isOfflineLogin: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaOfflineLogin") }
+
+    /// `-SmenaOfferPending` — демо, где оферта ещё не принята (лист принятия, скриншоты).
+    static var isOfferPending: Bool { ProcessInfo.processInfo.arguments.contains("-SmenaOfferPending") }
 
     /// Сигнал «сессия истекла» от клиента API к `AppModel` (общий для всех серверов).
     @MainActor static let relay = SessionRelay()
@@ -46,8 +69,11 @@ enum AppEnvironment {
     static func makeAppModel() -> AppModel {
         let latency: Duration = isUITesting ? .zero : .milliseconds(350)
         let live: any SmenaAPI = isOfflineLogin ? DemoAPI(latency: latency) : makeClient(serverURL)
-        return AppModel(api: live, relay: relay) { role in
-            DemoAPI(registeredAs: role, latency: latency)
+        // Сборка для App Store без Sign in with Apple — только свой вход (почта, телефон): правило App Review 4.8.
+        return AppModel(api: live, relay: relay, appleSignIn: appleSignInEnabled, socialNeedsApple: !isDebugBuild,
+                        allowAnyOAuthHost: isDebugBuild,
+                        pushEnvironment: isDebugBuild ? .sandbox : .production, appVersion: appVersion) { role in
+            DemoAPI(registeredAs: role, latency: latency, offerAccepted: !isOfferPending)
         }
     }
 

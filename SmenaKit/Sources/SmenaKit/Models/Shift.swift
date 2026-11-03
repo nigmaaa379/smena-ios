@@ -40,11 +40,25 @@ public struct Shift: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var employer: EmployerSummary?
     /// Код отметки прихода — приходит только владельцу смены.
     public var checkinCode: String?
+    /// «Оплата гарантирована»: работодатель внёс оплату до начала смены (безопасная сделка).
+    public var funded: Bool?
+    /// Статус оплаты — только владельцу смены, если подключена безопасная сделка.
+    public var funding: Funding?
+    /// `all` — всем, `team` — только своей команде компании (ставка команды). Старый сервер не присылает.
+    public var audience: String?
+    /// Гарантия выхода: замена исполнителя или возврат денег.
+    public var guarantee: Bool?
+    /// «Срочно»: поднята в ленте и разослана сразу.
+    public var urgent: Bool?
+    /// Страховка от несчастного случая на смене.
+    public var insurance: Bool?
 
     public init(id: Int, title: String, category: String, categoryTitle: String, region: String, city: String,
                 address: String, lat: Double, lon: Double, startsAt: Date, endsAt: Date, pay: Int, slots: Int,
                 booked: Int = 0, description: String = "", status: ShiftStatus = .open,
-                employer: EmployerSummary? = nil, checkinCode: String? = nil) {
+                employer: EmployerSummary? = nil, checkinCode: String? = nil, funded: Bool = false,
+                funding: Funding? = nil, audience: String = "all", guarantee: Bool = false, urgent: Bool = false,
+                insurance: Bool = false) {
         self.id = id
         self.title = title
         self.category = category
@@ -65,7 +79,22 @@ public struct Shift: Codable, Sendable, Equatable, Hashable, Identifiable {
         self.status = status
         self.employer = employer
         self.checkinCode = checkinCode
+        self.funded = funded
+        self.funding = funding
+        self.audience = audience
+        self.guarantee = guarantee
+        self.urgent = urgent
+        self.insurance = insurance
     }
+
+    /// Оплата внесена заранее — исполнитель видит «Оплата гарантирована».
+    public var isFunded: Bool { funded ?? false }
+
+    /// Смена только для своей команды компании.
+    public var teamOnly: Bool { audience == "team" }
+    public var hasGuarantee: Bool { guarantee ?? false }
+    public var isUrgent: Bool { urgent ?? false }
+    public var hasInsurance: Bool { insurance ?? false }
 
     /// Оплата за час — для сравнения смен разной длины.
     public var hourlyPay: Int { hours > 0 ? Int((Double(pay) / hours).rounded()) : pay }
@@ -101,9 +130,15 @@ public struct ShiftDraft: Codable, Sendable, Equatable {
     public var pay: Int
     public var slots: Int
     public var description: String
+    /// Опции смены: гарантия выхода, «Срочно», страховка, кому показывать (`all` | `team`).
+    public var guarantee: Bool
+    public var urgent: Bool
+    public var insurance: Bool
+    public var audience: String
 
     public init(title: String, category: String, city: String, address: String, lat: Double, lon: Double,
-                startsAt: Date, endsAt: Date, pay: Int, slots: Int, description: String = "") {
+                startsAt: Date, endsAt: Date, pay: Int, slots: Int, description: String = "", guarantee: Bool = false,
+                urgent: Bool = false, insurance: Bool = false, audience: String = "all") {
         self.title = title
         self.category = category
         self.city = city
@@ -115,7 +150,13 @@ public struct ShiftDraft: Codable, Sendable, Equatable {
         self.pay = pay
         self.slots = slots
         self.description = description
+        self.guarantee = guarantee
+        self.urgent = urgent
+        self.insurance = insurance
+        self.audience = audience
     }
+
+    public var teamOnly: Bool { audience == "team" }
 }
 
 public struct ShiftCancellation: Codable, Sendable, Equatable {

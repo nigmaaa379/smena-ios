@@ -17,10 +17,17 @@ public final class ShiftDetailModel {
     private let role: Role?
     private let rules: Rules
     private let now: @Sendable () -> Date
+    /// Налоговый статус исполнителя из профиля — читается при каждом расчёте, чтобы «Проверить снова» сразу открыло запись.
+    private let tax: @MainActor () -> TaxInfo?
+    /// Сервер отказал из-за статуса самозанятого — обновить профиль.
+    private let onTaxRequired: @MainActor () async -> Void
 
     public init(api: any SmenaAPI, shiftId: Int, preview: Shift? = nil, role: Role?, rules: Rules,
-                now: @escaping @Sendable () -> Date = Date.init) {
+                now: @escaping @Sendable () -> Date = Date.init, tax: @escaping @MainActor () -> TaxInfo? = { nil },
+                onTaxRequired: @escaping @MainActor () async -> Void = {}) {
         self.api = api
+        self.tax = tax
+        self.onTaxRequired = onTaxRequired
         self.shiftId = shiftId
         self.role = role
         self.rules = rules
@@ -33,7 +40,7 @@ public final class ShiftDetailModel {
     public var bookability: Bookability? {
         guard let detail else { return nil }
         return Bookability(shift: detail.shift, myBooking: detail.myBooking, role: role, rules: rules, now: now(),
-                           conflict: Bookability.conflict(for: detail.shift, among: activeBookings))
+                           conflict: Bookability.conflict(for: detail.shift, among: activeBookings), tax: tax())
     }
 
     public func load() async {
@@ -57,7 +64,12 @@ public final class ShiftDetailModel {
         guard !isBooking, bookability == .available else { return nil }
         isBooking = true
         defer { isBooking = false }
-        guard let booking = await attempt({ try await api.book(shiftId: shiftId) }, onError: { notice = .error($0) }) else {
+        var taxRequired = false
+        guard let booking = await attempt({ try await api.book(shiftId: shiftId) }, onError: {
+            taxRequired = ($0 as? APIError)?.code == "tax_status_required"
+            notice = .error($0)
+        }) else {
+            if taxRequired { await onTaxRequired() }
             await load()
             return nil
         }

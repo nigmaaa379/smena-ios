@@ -6,6 +6,10 @@ struct EmployerShiftsView: View {
     @Environment(AppModel.self) private var app
     @State private var model: EmployerShiftsModel
     @State private var showForm = false
+    /// Стек навигации: после создания неоплаченной смены сразу открываем её состав с оплатой.
+    @State private var path: [Shift] = []
+    /// Созданная неоплаченная смена — откроем её, когда закроется форма.
+    @State private var awaitingFunding: Shift?
 
     init(api: any SmenaAPI) {
         _model = State(initialValue: EmployerShiftsModel(api: api))
@@ -14,7 +18,7 @@ struct EmployerShiftsView: View {
     private var isVerified: Bool { app.profile?.verified == true }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if !isVerified {
@@ -41,17 +45,29 @@ struct EmployerShiftsView: View {
                 }
             }
             .navigationDestination(for: Shift.self) { shift in
-                RosterView(api: app.api, shift: shift, rules: app.rules) { updated in
+                RosterView(api: app.api, shift: shift, rules: app.rules,
+                           escrow: app.meta?.escrowRules ?? EscrowRules(),
+                           walletMeta: app.meta?.walletMeta ?? WalletMeta()) { updated in
                     model.replace(updated)
                 }
             }
             .task { await model.load() }
         }
-        .sheet(isPresented: $showForm) {
+        .sheet(isPresented: $showForm, onDismiss: {
+            guard let shift = awaitingFunding else { return }
+            awaitingFunding = nil
+            path.append(shift)
+        }) {
             if let meta = app.meta {
-                ShiftFormView(api: app.api, meta: meta, city: app.profile?.city ?? "") { shift in
+                ShiftFormView(api: app.api, meta: meta, city: app.profile?.city ?? "", tariff: app.profile?.tariff) { shift in
                     model.insert(shift)
-                    app.notice = Notice("Смена опубликована. Исполнители города получат уведомление.")
+                    if let funding = shift.funding, funding.status == .unfunded {
+                        app.notice = Notice("Смена создана. Оплатите её — после оплаты исполнители увидят смену в ленте.",
+                                            style: .info)
+                        awaitingFunding = shift
+                    } else {
+                        app.notice = Notice("Смена опубликована. Исполнители города получат уведомление.")
+                    }
                 }
             }
         }
@@ -124,9 +140,15 @@ struct EmployerShiftCard: View {
                 Spacer(minLength: 0)
                 ShiftStatusBadge(shift: shift, now: now)
             }
+            ShiftBadges(shift: shift)
             DashedDivider()
             LeaderRow("Записались", value: "\(shift.booked) из\(Format.nbsp)\(shift.slots)", systemImage: "person.2")
             LeaderRow("Оплата", value: Format.money(shift.pay), systemImage: "rublesign")
+            if let funding = shift.funding, shift.status != .cancelled || funding.status == .settled {
+                LeaderRow(label: "Предоплата", systemImage: "checkmark.shield") {
+                    StatusBadge(title: funding.status.title, tone: funding.status.tone)
+                }
+            }
             if showsCode, shift.status == .open, shift.endsAt > now, let code = shift.checkinCode {
                 LeaderRow(label: "Код прихода", systemImage: "number") {
                     Text(code).marked()

@@ -14,10 +14,13 @@ public struct AdminUser: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var strikes: Int
     public var rating: Double?
     public var ratingCount: Int
+    public var tax: TaxInfo?
+    /// Реквизиты для проверки; `nil` — не заполнены (подтвердить нельзя).
+    public var company: Company?
 
     public init(id: Int64, role: Role, fullName: String, companyName: String? = nil, phone: String, region: String,
                 city: String, inn: String, verified: Bool = false, blocked: Bool = false, strikes: Int = 0,
-                rating: Double? = nil, ratingCount: Int = 0) {
+                rating: Double? = nil, ratingCount: Int = 0, tax: TaxInfo? = nil, company: Company? = nil) {
         self.id = id
         self.role = role
         self.fullName = fullName
@@ -31,6 +34,8 @@ public struct AdminUser: Codable, Sendable, Equatable, Hashable, Identifiable {
         self.strikes = strikes
         self.rating = rating
         self.ratingCount = ratingCount
+        self.tax = tax
+        self.company = company
     }
 }
 
@@ -75,10 +80,11 @@ public struct AdminStats: Codable, Sendable, Equatable {
     public var payoutsPending: Int
     public var payoutsPaid30d: Int
     public var workersByRegion: [String: Int]
+    public var disputesOpen: Int
 
     public init(workers: Int, employers: Int, employersPending: Int, blocked: Int, openShifts: Int,
                 bookings30d: [String: Int], fillRate: Double?, payoutsPending: Int, payoutsPaid30d: Int,
-                workersByRegion: [String: Int]) {
+                workersByRegion: [String: Int], disputesOpen: Int = 0) {
         self.workers = workers
         self.employers = employers
         self.employersPending = employersPending
@@ -89,6 +95,7 @@ public struct AdminStats: Codable, Sendable, Equatable {
         self.payoutsPending = payoutsPending
         self.payoutsPaid30d = payoutsPaid30d
         self.workersByRegion = workersByRegion
+        self.disputesOpen = disputesOpen
     }
 
     // `convertFromSnakeCase` turns `bookings_30d` into `bookings30D` on some Foundation
@@ -121,6 +128,8 @@ public struct AdminStats: Codable, Sendable, Equatable {
         payoutsPending = try container.decode(Int.self, forKey: key("payoutsPending"))
         payoutsPaid30d = try container.decode(Int.self, forKey: key("payoutsPaid30d"))
         workersByRegion = try container.decode([String: Int].self, forKey: key("workersByRegion"))
+        let disputesKey = container.allKeys.first { $0.stringValue.lowercased() == "disputesopen" }
+        disputesOpen = try disputesKey.map { try container.decode(Int.self, forKey: $0) } ?? 0
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -135,5 +144,6 @@ public struct AdminStats: Codable, Sendable, Equatable {
         try container.encode(payoutsPending, forKey: AnyKey(stringValue: "payoutsPending"))
         try container.encode(payoutsPaid30d, forKey: AnyKey(stringValue: "payoutsPaid30d"))
         try container.encode(workersByRegion, forKey: AnyKey(stringValue: "workersByRegion"))
+        try container.encode(disputesOpen, forKey: AnyKey(stringValue: "disputesOpen"))
     }
 }

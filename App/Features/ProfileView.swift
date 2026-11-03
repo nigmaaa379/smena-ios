@@ -1,13 +1,23 @@
 import SmenaKit
 import SwiftUI
 
-/// Профиль: данные анкеты, город и уведомления, выход и удаление аккаунта.
+/// Профиль: данные анкеты, город и уведомления, способы входа, выход и удаление аккаунта.
 struct ProfileView: View {
     @Environment(AppModel.self) private var app
     @State private var city = ""
     @State private var notifyNew = false
     @State private var showDelete = false
     @State private var showServer = false
+    @State private var showTelegramLink = false
+    @State private var unlinkTarget: Identity?
+    @State private var showUnlink = false
+    @State private var showDocuments = false
+    @State private var showOffer = false
+    @State private var showSupport = false
+    @State private var showTariffs = false
+    @State private var showTeam = false
+    @State private var showWorkerTeams = false
+    @State private var instantPayouts = false
 
     var body: some View {
         NavigationStack {
@@ -19,8 +29,21 @@ struct ProfileView: View {
                                      systemImage: "theatermasks.fill", tone: .accent)
                         }
                         ProfileReceipt(profile: profile, telegramId: app.me?.telegramId)
+                        if profile.isWorker, let tax = profile.tax { TaxCard(tax: tax) }
+                        if profile.isEmployer { CompanyCard(company: profile.company) }
+                        documentsCard(profile)
+                        supportCard
+                        if app.meta?.pricingInfo.enabled == true {
+                            if profile.isEmployer {
+                                BusinessCard(sub: profile.tariff, openTariffs: { showTariffs = true }, openTeam: { showTeam = true })
+                            } else if profile.isWorker {
+                                LevelEntryCard(level: profile.level) { showWorkerTeams = true }
+                            }
+                        }
                         settings(profile)
+                        loginMethods
                         account
+                        legal
                         about
                     }
                 }
@@ -31,6 +54,21 @@ struct ProfileView: View {
             .navigationTitle("Профиль")
             .onAppear { syncFromProfile() }
             .onChange(of: app.profile) { syncFromProfile() }
+            .navigationDestination(isPresented: $showDocuments) {
+                DocumentsView(api: app.api, apiBase: AppEnvironment.serverURL) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showSupport) {
+                SupportView(api: app.api) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showTariffs) {
+                TariffsView(api: app.api) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showTeam) {
+                TeamView(api: app.api) { await app.refreshMe() }
+            }
+            .navigationDestination(isPresented: $showWorkerTeams) {
+                WorkerTeamsView(api: app.api) { await app.refreshMe() }
+            }
         }
         .confirmationDialog("Удалить аккаунт?", isPresented: $showDelete, titleVisibility: .visible) {
             Button("Удалить аккаунт и данные", role: .destructive) {
@@ -40,13 +78,153 @@ struct ProfileView: View {
         } message: {
             Text("Анкета, телефон и ИНН будут удалены. Активные записи отменятся. Это нельзя отменить.")
         }
+        .confirmationDialog("Отвязать способ входа?", isPresented: $showUnlink, titleVisibility: .visible,
+                            presenting: unlinkTarget) { identity in
+            Button("Отвязать \(identity.displayTitle)", role: .destructive) {
+                Task { await app.unlink(identity) }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: { identity in
+            Text("Войти через \(identity.displayTitle)\(identity.display.isEmpty ? "" : " (\(identity.display))") больше не получится. Аккаунт и данные останутся.")
+        }
         .sheet(isPresented: $showServer) { ServerSettingsSheet() }
+        .sheet(isPresented: $showTelegramLink) { TelegramLinkSheet(api: app.api) }
+        .sheet(isPresented: $showOffer) {
+            if let offer = app.me?.offer { OfferSheet(offer: offer) }
+        }
+    }
+
+    /// Оферта, договоры и акты: статус оферты, сколько актов ждут подписи, переход к списку.
+    private func documentsCard(_ profile: Profile) -> some View {
+        PaperCard {
+            sectionTitle("Документы")
+            if let offer = app.me?.offer {
+                if offer.needsAcceptance {
+                    InfoNote(text: DocumentText.offerWhy, systemImage: "doc.text", tone: .accent)
+                    Button {
+                        showOffer = true
+                    } label: {
+                        Label("Принять оферту", systemImage: "checkmark.seal")
+                    }
+                    .buttonStyle(.smena(.pink, compact: true))
+                    .accessibilityIdentifier("profile.acceptOffer")
+                } else if offer.accepted {
+                    LeaderRow(label: "Оферта", systemImage: "checkmark.seal") {
+                        Text(offer.acceptedAt.map { "Принята \(Format.dayMonth($0))" } ?? "Принята").marked()
+                    }
+                }
+            }
+            if let awaiting = app.me?.documentsAwaiting, awaiting > 0 {
+                LeaderRow("Ждут подписи", value: Format.count(awaiting, "акт", "акта", "актов"), systemImage: "hourglass")
+                    .accessibilityIdentifier("profile.documentsAwaiting")
+            }
+            Text("Договоры и акты по сменам\(profile.isEmployer ? ", счета на пополнение" : "") — в PDF.")
+                .font(.smena(.caption))
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showDocuments = true
+            } label: {
+                Label("Все документы", systemImage: "folder")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.documents")
+        }
+    }
+
+    /// Поддержка: обращения и ответы (ответ приходит пушем и в Telegram).
+    private var supportCard: some View {
+        PaperCard {
+            sectionTitle("Поддержка")
+            if let unread = app.me?.supportUnread, unread > 0 {
+                LeaderRow(label: "Новые ответы", systemImage: "bubble.left.fill") {
+                    Text(Format.count(unread, "ответ", "ответа", "ответов")).marked()
+                }
+                .accessibilityIdentifier("profile.supportUnread")
+            }
+            Text("Вопрос по оплате, смене или документам — напишите, ответ придёт уведомлением.")
+                .font(.smena(.caption))
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showSupport = true
+            } label: {
+                Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.support")
+        }
+    }
+
+    /// Нет Telegram — бот не сможет присылать уведомления (только у нового сервера с несколькими способами входа).
+    private var lacksTelegram: Bool {
+        guard let me = app.me, me.userId != nil else { return false }
+        return me.telegramId == nil
+    }
+
+    /// Способы, которые можно добавить: включены на сервере и ещё не привязаны.
+    private var addableMethods: [AuthMethod] {
+        guard let me = app.me else { return [] }
+        return app.authMethods.filter { !me.hasIdentity($0) }
+    }
+
+    @ViewBuilder
+    private var loginMethods: some View {
+        let identities = app.me?.loginMethods ?? []
+        if !identities.isEmpty || !addableMethods.isEmpty {
+            PaperCard {
+                sectionTitle("Способы входа")
+                ForEach(identities) { identity in
+                    HStack(spacing: 12) {
+                        Image(systemName: identity.method?.systemImage ?? "key.fill")
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(identity.displayTitle)
+                                .font(.smena(.callout))
+                            if !identity.display.isEmpty {
+                                Text(identity.display)
+                                    .font(.smena(.caption))
+                                    .foregroundStyle(Theme.inkSoft)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer(minLength: 8)
+                        if identity.removable && identities.count > 1 {
+                            Button {
+                                unlinkTarget = identity
+                                showUnlink = true
+                            } label: {
+                                Image(systemName: "xmark.circle")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .foregroundStyle(Theme.inkSoft)
+                            .accessibilityLabel("Отвязать \(identity.displayTitle)")
+                            .accessibilityIdentifier("profile.unlink.\(identity.provider)")
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+                if !addableMethods.isEmpty {
+                    Text("Добавьте запасной способ — войдёте, даже если потеряете доступ к одному из них.")
+                        .font(.smena(.caption))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                    AuthMethodsPanel(methods: addableMethods, linking: true, primary: .outline, secondary: .outline) {
+                        showTelegramLink = true
+                    }
+                }
+            }
+        }
     }
 
     private func syncFromProfile() {
         guard let profile = app.profile else { return }
         city = profile.city
         notifyNew = profile.notifyNew
+        instantPayouts = profile.instantPayouts ?? false
     }
 
     private func settings(_ profile: Profile) -> some View {
@@ -68,7 +246,8 @@ struct ProfileView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Новые смены в моём городе")
                             .font(.smena(.callout))
-                        Text("Бот пришлёт сообщение в Telegram")
+                        Text(lacksTelegram ? "Привяжите Telegram ниже — сообщения присылает бот"
+                                           : "Бот пришлёт сообщение в Telegram")
                             .font(.smena(.caption))
                             .foregroundStyle(Theme.inkSoft)
                     }
@@ -79,6 +258,30 @@ struct ProfileView: View {
                     guard notifyNew != profile.notifyNew else { return }
                     Task {
                         if !(await app.updateProfile(ProfileUpdate(notifyNew: notifyNew))) { syncFromProfile() }
+                    }
+                }
+                if let pricing = app.meta?.pricingInfo, pricing.enabled, pricing.payoutDelayH > 0 {
+                    Toggle(isOn: $instantPayouts) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Мгновенные выплаты")
+                                .font(.smena(.callout))
+                            Text(profile.level?.instantFree == true
+                                 ? "Деньги сразу после подтверждения смены — для «Надёжных» бесплатно"
+                                 : "Деньги сразу после подтверждения смены за \(BusinessText.percent(pricing.extras.instantPayoutPct)); "
+                                    + "без этого — через \(pricing.payoutDelayH)\(Format.nbsp)ч")
+                                .font(.smena(.caption))
+                                .foregroundStyle(Theme.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(Theme.pink)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("profile.instantPayouts")
+                    .onChange(of: instantPayouts) {
+                        guard instantPayouts != (profile.instantPayouts ?? false) else { return }
+                        Task {
+                            if !(await app.updateProfile(ProfileUpdate(instantPayouts: instantPayouts))) { syncFromProfile() }
+                        }
                     }
                 }
             }
@@ -110,6 +313,23 @@ struct ProfileView: View {
             }
             .buttonStyle(.smena(.danger, compact: true))
             .accessibilityIdentifier("profile.delete")
+        }
+    }
+
+    /// Документы на сайте сервера: те же ссылки указаны в карточке App Store.
+    private var legal: some View {
+        PaperCard {
+            sectionTitle("Правовая информация")
+            Link(destination: AppEnvironment.serverURL.appending(path: "legal/privacy")) {
+                Label("Политика конфиденциальности", systemImage: "doc.text")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.privacy")
+            Link(destination: AppEnvironment.serverURL.appending(path: "legal/terms")) {
+                Label("Пользовательское соглашение", systemImage: "doc.text")
+            }
+            .buttonStyle(.smena(.outline, compact: true))
+            .accessibilityIdentifier("profile.terms")
         }
     }
 

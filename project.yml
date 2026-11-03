@@ -61,10 +61,17 @@ targets:
           - SmenaMono-CondensedHeavy.ttf
         LSApplicationQueriesSchemes:
           - tg
+        # Возврат после входа через Яндекс ID / VK ID: nasmenu://auth?login=…&code=…
+        CFBundleURLTypes:
+          - CFBundleURLName: ru.nasmenu.app.auth
+            CFBundleURLSchemes:
+              - nasmenu
         NSLocationWhenInUseUsageDescription: Геопозиция нужна только чтобы отметить приход на смену рядом с объектом. Мы не отслеживаем вас в фоне.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         SmenaAPIBaseURL: $(SMENA_API_BASE_URL)
+        SmenaAppleSignIn: $(SMENA_APPLE_SIGN_IN)
+        SmenaPush: $(SMENA_PUSH)
     scheme:
       testTargets:
         - SmenaUITests

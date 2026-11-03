@@ -36,7 +36,8 @@ struct FeedView: View {
                 }
             }
             .navigationDestination(for: Shift.self) { shift in
-                ShiftDetailView(api: app.api, shift: shift, role: app.role, rules: app.rules) { booking in
+                ShiftDetailView(api: app.api, shift: shift, role: app.role, rules: app.rules,
+                                tax: { app.profile?.tax }, onTaxRequired: { await app.refreshMe() }) { booking in
                     model.replace(booking.shift)
                 }
             }
@@ -161,6 +162,10 @@ struct ShiftCard: View {
                 }
                 Spacer(minLength: 0)
             }
+            if shift.isFunded {
+                GuaranteedBadge()
+            }
+            ShiftBadges(shift: shift)
             LeaderRow(Format.shiftWhen(start: shift.startsAt, end: shift.endsAt, now: now),
                       value: Format.hours(shift.hours), systemImage: "clock")
             Label {

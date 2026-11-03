@@ -13,6 +13,10 @@ public actor DemoAPI: SmenaAPI {
     let latency: Duration
     var signedIn: Bool
     var store: DemoStore
+    /// Последний запрошенный код привязки: канал и адрес.
+    var pendingOtp: (channel: OtpChannel, destination: String)?
+    /// Что «ответит ФНС» при регистрации исполнителя: `false` — не самозанятый (для демо и тестов).
+    var npdRegistered: Bool
 
     var me: Me {
         get { store.me }
@@ -38,9 +42,12 @@ public actor DemoAPI: SmenaAPI {
     /// - Parameters:
     ///   - registeredAs: сразу зарегистрированный пользователь (для превью и тестов); `nil` — пройти регистрацию.
     ///   - latency: искусственная задержка, чтобы в демо были видны состояния загрузки.
+    ///   - offerAccepted: оферта уже принята (у готового профиля); `false` — показать экран принятия.
     public init(now: @escaping @Sendable () -> Date = Date.init, registeredAs role: Role? = nil,
-                signedIn: Bool = false, latency: Duration = .zero) {
+                signedIn: Bool = false, latency: Duration = .zero, npdRegistered: Bool = true,
+                offerAccepted: Bool = true) {
         meta = DemoMeta.meta
+        self.npdRegistered = npdRegistered
         clock = now
         self.latency = latency
         self.signedIn = signedIn || role != nil
@@ -52,11 +59,17 @@ public actor DemoAPI: SmenaAPI {
             store.applyWorker(fullName: "Анна Смирнова", birthDate: "2000-04-12", phone: "+79781234567",
                               city: "Симферополь", inn: "500100732259", now: start)
         case .employer:
-            store.applyEmployer(company: "ООО «Южный склад»", contact: "Олег Савченко", phone: "+79787654321",
-                                city: "Симферополь", inn: "7707083893", now: start)
+            store.applyEmployer(
+                requisites: DemoStore.demoCompany(inn: "7707083893", name: "ООО «Южный склад»", signatory: "Олег Савченко"),
+                contact: "Олег Савченко", phone: "+79787654321", city: "Симферополь", now: start)
+            store.seedEmployerWallet(now: start)
+            store.seedEmployerTeam(now: start)
         case nil:
             break
         }
+        if role == .worker { store.seedWorkerTeams(now: start, city: "Симферополь") }
+        if offerAccepted { store.documents.offerAcceptedAt = DemoDocuments.acceptedEarlier }
+        if role != nil { Self.seedSupport(&store.support, meta: DemoMeta.meta.supportMeta, now: start) }
         self.store = store
     }
 
@@ -70,11 +83,32 @@ public actor DemoAPI: SmenaAPI {
                           appLink: URL(string: "tg://resolve?domain=\(meta.botUsername)&start=login_demo")!)
     }
 
-    public func pollLogin(id: String, secret: String) async throws -> LoginPoll {
+    public func pollLogin(id: String, secret: String, code: String?) async throws -> LoginPoll {
         try await pause()
         signedIn = true
-        return .approved(SessionToken(accessToken: "demo", expiresAt: clock().addingTimeInterval(30 * 86_400),
-                                      telegramId: Self.userId))
+        return .approved(demoToken(method: "telegram"))
+    }
+
+    public func startOtp(channel: OtpChannel, destination: String) async throws -> OtpChallenge {
+        try await pause()
+        return try challenge(channel: channel, destination: destination)
+    }
+
+    public func verifyOtp(id: String, code: String) async throws -> SessionToken {
+        try await pause()
+        try checkCode(code)
+        signedIn = true
+        return demoToken(method: id.hasSuffix("phone") ? "phone" : "email")
+    }
+
+    public func startOAuth(_ method: AuthMethod) async throws -> OAuthStart {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func signInWithApple(identityToken: String, nonce: String, fullName: String?) async throws -> SessionToken {
+        try await pause()
+        throw Self.unavailableInDemo
     }
 
     public func hasSession() async -> Bool { signedIn }
@@ -88,7 +122,7 @@ public actor DemoAPI: SmenaAPI {
     public func me() async throws -> Me {
         try await pause()
         try requireSession()
-        return me
+        return meView()
     }
 
     public func registerWorker(_ registration: WorkerRegistration) async throws -> Me {
@@ -102,8 +136,8 @@ public actor DemoAPI: SmenaAPI {
         if meta.city(named: registration.city) == nil { issues["city"] = "Выберите город из списка." }
         try throwIfInvalid(issues)
         store.applyWorker(fullName: name!, birthDate: registration.birthDate, phone: phone!, city: registration.city,
-                          inn: inn!, now: clock())
-        return me
+                          inn: inn!, now: clock(), tax: taxForRegistration(clock()))
+        return meView()
     }
 
     public func registerEmployer(_ registration: EmployerRegistration) async throws -> Me {
@@ -111,17 +145,18 @@ public actor DemoAPI: SmenaAPI {
         try requireSession()
         var issues: [String: String] = [:]
         if !registration.consent { issues["consent"] = "Нужно согласие на обработку данных." }
-        let company = Validation.name(registration.companyName, field: "company_name", label: "Название компании")
-            .value(collectingInto: &issues)
-        let contact = Validation.name(registration.contactName, field: "contact_name", label: "Контактное лицо")
-            .value(collectingInto: &issues)
+        let checked = Requisites.check(registration.company, meta: meta.companyMeta)
+        issues.merge(checked.issues) { first, _ in first }
+        let contact = registration.contactName.isBlank
+            ? checked.requisites?.signatoryName
+            : Validation.name(registration.contactName, field: "contact_name", label: "Контактное лицо")
+                .value(collectingInto: &issues)
         let phone = Validation.phone(registration.phone).value(collectingInto: &issues)
-        let inn = Validation.inn(registration.inn, personOnly: false).value(collectingInto: &issues)
         if meta.city(named: registration.city) == nil { issues["city"] = "Выберите город из списка." }
         try throwIfInvalid(issues)
-        store.applyEmployer(company: company!, contact: contact!, phone: phone!, city: registration.city, inn: inn!,
-                            now: clock())
-        return me
+        store.applyEmployer(requisites: companyOf(checked.requisites!), contact: contact!, phone: phone!,
+                            city: registration.city, now: clock())
+        return meView()
     }
 
     public func updateProfile(_ update: ProfileUpdate) async throws -> Me {
@@ -137,6 +172,13 @@ public actor DemoAPI: SmenaAPI {
             }
         }
         if let notify = update.notifyNew { profile.notifyNew = notify }
+        if let instant = update.instantPayouts {
+            if profile.isWorker {
+                store.business.instantPayouts = instant
+            } else {
+                issues["instant_payouts"] = "Мгновенные выплаты — для исполнителей."
+            }
+        }
         if let bank = update.payoutBank {
             if bank.isEmpty {
                 profile.payoutBank = nil
@@ -146,7 +188,11 @@ public actor DemoAPI: SmenaAPI {
         }
         try throwIfInvalid(issues)
         me.profile = profile
-        return me
+        if !(profile.payoutBank ?? "").isEmpty {
+            // Реквизиты появились — повторяем застрявшие выплаты.
+            for entry in payouts.values where entry.workerId == Self.userId { executePayout(entry.payout.id) }
+        }
+        return meView()
     }
 
     public func deleteAccount() async throws {
@@ -154,8 +200,96 @@ public actor DemoAPI: SmenaAPI {
         try requireSession()
         bookings = bookings.filter { $0.value.workerId != Self.userId }
         shifts = shifts.filter { $0.value.ownerId != Self.userId }
-        me = Me(telegramId: Self.userId, isAdmin: true, registered: false, profile: nil)
+        me = DemoStore.freshMe(userId: Self.userId, now: clock())
+        store.support = DemoSupport()
         signedIn = false
+    }
+
+    // MARK: Способы входа
+
+    public func linkTelegram() async throws -> LoginStart {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func linkOAuth(_ method: AuthMethod) async throws -> OAuthStart {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func linkOtp(channel: OtpChannel, destination: String) async throws -> OtpChallenge {
+        try await pause()
+        try requireSession()
+        return try challenge(channel: channel, destination: destination)
+    }
+
+    public func confirmLinkOtp(id: String, code: String) async throws -> Identity {
+        try await pause()
+        try requireSession()
+        try checkCode(code)
+        guard let pending = pendingOtp else { throw Self.error(404, "not_found", "Код не найден. Запросите новый.") }
+        pendingOtp = nil
+        let display = pending.channel == .phone ? Format.phone(pending.destination) : pending.destination
+        if me.loginMethods.contains(where: { $0.provider == pending.channel.rawValue && $0.display == display }) {
+            throw Self.error(409, "identity_exists", "Этот способ уже привязан к аккаунту.")
+        }
+        let identity = Identity(id: (me.loginMethods.map(\.id).max() ?? 0) + 1, provider: pending.channel.rawValue,
+                                title: pending.channel == .phone ? "Телефон" : "Почта", display: display,
+                                createdAt: clock())
+        me.identities = me.loginMethods + [identity]
+        return identity
+    }
+
+    public func linkApple(identityToken: String, nonce: String, fullName: String?) async throws -> Identity {
+        try await pause()
+        throw Self.unavailableInDemo
+    }
+
+    public func unlinkIdentity(id: Int64) async throws {
+        try await pause()
+        try requireSession()
+        guard let identity = me.loginMethods.first(where: { $0.id == id }) else {
+            throw Self.error(404, "not_found", "Способ входа не найден.")
+        }
+        if me.loginMethods.count <= 1 {
+            throw Self.error(409, "last_identity", "Это единственный способ входа — сначала добавьте другой.")
+        }
+        if !identity.removable { throw Self.error(409, "identity_locked", "Этот способ входа отвязать нельзя.") }
+        me.identities = me.loginMethods.filter { $0.id != id }
+    }
+
+    private static var unavailableInDemo: APIError {
+        error(503, "method_unavailable", "В демо-режиме этот способ входа недоступен.")
+    }
+
+    private func demoToken(method: String) -> SessionToken {
+        SessionToken(accessToken: "demo", expiresAt: clock().addingTimeInterval(30 * 86_400), refreshToken: "demo-refresh",
+                     refreshExpiresAt: clock().addingTimeInterval(60 * 86_400), userId: Self.userId, method: method)
+    }
+
+    private func challenge(channel: OtpChannel, destination: String) throws -> OtpChallenge {
+        var issues: [String: String] = [:]
+        let normalized: String?
+        switch channel {
+        case .phone:
+            normalized = Validation.phone(destination).mapError { FieldIssue(field: "destination", message: $0.message) }
+                .value(collectingInto: &issues)
+        case .email:
+            normalized = Validation.email(destination).value(collectingInto: &issues)
+        }
+        try throwIfInvalid(issues)
+        guard let normalized else { throw Self.error(422, "validation_failed", "Проверьте адрес.") }
+        pendingOtp = (channel, normalized)
+        return OtpChallenge(id: "demo-otp-\(channel.rawValue)", channel: channel.rawValue,
+                            maskedDestination: channel == .phone ? Format.phone(normalized) : normalized,
+                            expiresAt: clock().addingTimeInterval(600), resendAfterS: 30, codeLength: 6)
+    }
+
+    /// В демо подходит любой код из шести цифр.
+    private func checkCode(_ code: String) throws {
+        guard code.count == 6, code.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            throw Self.error(400, "otp_invalid", "В демо-режиме подходит любой код из 6 цифр.")
+        }
     }
 
     // MARK: Смены
@@ -168,7 +302,9 @@ public actor DemoAPI: SmenaAPI {
         let minBook = TimeInterval(meta.rules.minBookBeforeMin * 60)
         let open = shifts.values
             .filter { $0.shift.city == target && $0.shift.status == .open && $0.ownerId != Self.userId }
+            .filter { !$0.shift.teamOnly || store.inTeam($0.ownerId, Self.userId) }
             .filter { $0.shift.startsAt.timeIntervalSince(now) >= minBook }
+            .filter { !fundingRequired || $0.shift.isFunded }
             .filter { category == nil || $0.shift.category == category }
             .map { store.withCounts($0.shift) }
             .sorted { ($0.startsAt, $0.id) < ($1.startsAt, $1.id) }
@@ -181,7 +317,11 @@ public actor DemoAPI: SmenaAPI {
         _ = try requireProfile()
         let stored = try requireShift(id)
         var shift = store.withCounts(stored.shift)
-        if stored.ownerId != Self.userId { shift.checkinCode = nil }
+        if stored.ownerId == Self.userId {
+            shift = ownerView(stored)
+        } else {
+            shift.checkinCode = nil
+        }
         let mine = bookings.values
             .filter { $0.record.shiftId == id && $0.workerId == Self.userId }
             .max { $0.record.createdAt < $1.record.createdAt }
@@ -193,6 +333,7 @@ public actor DemoAPI: SmenaAPI {
         try await pause()
         let profile = try requireProfile()
         guard profile.isEmployer else { throw Self.error(403, "forbidden", "Создавать смены могут только работодатели.") }
+        try requireOffer()
         let clean = draft.trimmed()
         let issues = clean.issues(meta: meta, now: clock())
         if let message = issues.values.sorted().first {
@@ -201,6 +342,10 @@ public actor DemoAPI: SmenaAPI {
         guard let category = meta.category(clean.category), let region = meta.region(ofCity: clean.city) else {
             throw Self.error(422, "rule_violation", "Выберите категорию и город.")
         }
+        guard ["all", "team"].contains(draft.audience) else {
+            throw Self.error(422, "rule_violation", "Кому показывать смену: всем или только своей команде.")
+        }
+        let paidOptions = pricing.enabled
         let id = store.makeId()
         let shift = Shift(id: id, title: clean.title, category: category.code, categoryTitle: category.title,
                           region: region.name, city: clean.city, address: clean.address, lat: clean.lat, lon: clean.lon,
@@ -208,9 +353,12 @@ public actor DemoAPI: SmenaAPI {
                           description: clean.description,
                           employer: EmployerSummary(name: profile.displayName, rating: profile.rating,
                                                     ratingCount: profile.ratingCount),
-                          checkinCode: String(format: "%04d", 1000 + id % 9000))
-        shifts[id] = StoredShift(shift: shift, ownerId: Self.userId)
-        return shift
+                          checkinCode: String(format: "%04d", 1000 + id % 9000), funded: !escrowRules.enabled,
+                          audience: draft.audience, guarantee: paidOptions && draft.guarantee,
+                          urgent: paidOptions && draft.urgent, insurance: paidOptions && draft.insurance)
+        let stored = StoredShift(shift: shift, ownerId: Self.userId)
+        shifts[id] = stored
+        return ownerView(stored)
     }
 
     public func cancelShift(id: Int) async throws -> ShiftCancellation {
@@ -227,7 +375,7 @@ public actor DemoAPI: SmenaAPI {
             bookings[key]?.record.status = .shiftCancelled
             notified += 1
         }
-        return ShiftCancellation(shift: store.withCounts(stored.shift), notified: notified)
+        return ShiftCancellation(shift: ownerView(stored), notified: notified)
     }
 
     public func myShifts(includePast: Bool) async throws -> [Shift] {
@@ -236,7 +384,7 @@ public actor DemoAPI: SmenaAPI {
         let now = clock()
         return shifts.values
             .filter { $0.ownerId == Self.userId && (includePast || $0.shift.endsAt > now) }
-            .map { store.withCounts($0.shift) }
+            .map { ownerView($0) }
             .sorted { includePast ? $0.startsAt > $1.startsAt : $0.startsAt < $1.startsAt }
     }
 
@@ -248,14 +396,19 @@ public actor DemoAPI: SmenaAPI {
             .sorted { $0.record.createdAt < $1.record.createdAt }
             .map { stored in
                 let person = people[stored.workerId]
+                let owned = shifts[shiftId]
+                let open = owned.map { store.contactsOpen(Self.userId, stored.workerId, shift: $0.shift, now: clock()) } ?? true
                 return RosterEntry(
                     id: stored.record.id, status: stored.record.status, createdAt: stored.record.createdAt,
                     checkinAt: stored.record.checkinAt, checkoutAt: stored.record.checkoutAt,
                     rated: stored.ratedByEmployer,
                     worker: RosterWorker(name: person?.profile.fullName ?? "Исполнитель",
-                                         phone: person?.profile.phone ?? "+79780000000",
+                                         phone: open ? person?.profile.phone ?? "+79780000000" : "",
                                          rating: person?.profile.rating, ratingCount: person?.profile.ratingCount ?? 0,
-                                         strikes: person?.profile.strikes ?? 0))
+                                         strikes: person?.profile.strikes ?? 0, id: stored.workerId, phoneHidden: !open,
+                                         level: pricing.enabled ? store.workerLevel(stored.workerId, now: clock()).code : nil),
+                    escrow: escrow(of: stored), dispute: dispute(forBooking: stored.record.id),
+                    canDispute: canDispute(stored, party: .employer))
             }
     }
 
@@ -265,13 +418,23 @@ public actor DemoAPI: SmenaAPI {
         try await pause()
         let profile = try requireProfile()
         guard profile.isWorker else { throw Self.error(403, "forbidden", "Записываться на смены могут только исполнители.") }
+        try requireOffer()
         guard !profile.blocked else {
             throw Self.error(403, "forbidden", "Аккаунт заблокирован за отмены или невыходы. Напишите в поддержку.")
+        }
+        guard profile.canBook else {
+            throw Self.error(403, "tax_status_required", profile.tax?.message ?? "Брать смены могут только самозанятые или ИП.")
         }
         let stored = try requireShift(shiftId)
         let shift = store.withCounts(stored.shift)
         let now = clock()
         guard shift.status == .open else { throw Self.error(409, "conflict", "Смена отменена работодателем.") }
+        if shift.teamOnly && !store.inTeam(stored.ownerId, Self.userId) {
+            throw Self.error(403, "forbidden", "Эта смена — только для своей команды компании.")
+        }
+        if fundingRequired && !shift.isFunded {
+            throw Self.error(409, "conflict", "Работодатель ещё не оплатил смену — запись откроется после оплаты.")
+        }
         guard shift.startsAt.timeIntervalSince(now) >= TimeInterval(meta.rules.minBookBeforeMin * 60) else {
             throw Self.error(409, "conflict", "Запись на эту смену уже закрыта.")
         }
@@ -374,13 +537,13 @@ public actor DemoAPI: SmenaAPI {
         guard [.checkedIn, .checkedOut].contains(stored.record.status) else {
             throw Self.error(409, "conflict", "Подтвердить можно только смену, на которую исполнитель отметился.")
         }
+        if dispute(forBooking: bookingId)?.status == .open {
+            throw Self.error(409, "conflict", "По смене открыт спор — решение примет поддержка НаСмену.")
+        }
         stored.record.status = .completed
         bookings[bookingId] = stored
         let shift = try requireShift(stored.record.shiftId).shift
-        let id = store.makeId()
-        payouts[id] = DemoPayout(payout: Payout(id: id, amount: shift.pay, status: .pending, createdAt: clock(),
-                                                shift: PayoutShift(id: shift.id, title: shift.title, startsAt: shift.startsAt)),
-                                 workerId: stored.workerId)
+        addPayout(stored, amount: shift.pay)
         return recordWithRating(stored, forEmployer: true)
     }
 
@@ -431,7 +594,8 @@ public actor DemoAPI: SmenaAPI {
             paid: mine.filter { $0.status == .paid }.reduce(0) { $0 + $1.amount },
             month: mine.filter { $0.createdAt >= monthStart }.reduce(0) { $0 + $1.amount },
             completed: completed, payoutBank: profile.payoutBank, payoutPhone: profile.phone,
-            recent: mine.sorted { $0.createdAt > $1.createdAt }.prefix(10).map { $0 })
+            recent: mine.sorted { $0.createdAt > $1.createdAt }.prefix(10).map { store.payoutView($0) },
+            guaranteed: guaranteedForMe())
     }
 
     // MARK: Администратор
@@ -457,7 +621,8 @@ public actor DemoAPI: SmenaAPI {
             bookings30d: byStatus, fillRate: fill.map { ($0 * 10).rounded() / 10 },
             payoutsPending: payouts.values.filter { $0.payout.status == .pending }.reduce(0) { $0 + $1.payout.amount },
             payoutsPaid30d: paid.reduce(0) { $0 + $1.payout.amount },
-            workersByRegion: Dictionary(grouping: workers, by: { $0.profile.region }).mapValues(\.count))
+            workersByRegion: Dictionary(grouping: workers, by: { $0.profile.region }).mapValues(\.count),
+            disputesOpen: disputes.values.filter { $0.status == .open }.count)
     }
 
     public func pendingEmployers() async throws -> [AdminUser] {
@@ -471,6 +636,9 @@ public actor DemoAPI: SmenaAPI {
         try await pause()
         try requireAdmin()
         var person = try requirePendingEmployer(id)
+        guard person.profile.company != nil else {
+            throw Self.error(409, "conflict", "Компания ещё не заполнила реквизиты — подтвердить нельзя.")
+        }
         person.profile.verified = true
         save(person)
         return adminUser(person)
@@ -513,6 +681,7 @@ public actor DemoAPI: SmenaAPI {
         guard entry.payout.status == .pending else { throw Self.error(409, "conflict", "Выплата уже отмечена.") }
         entry.payout.status = .paid
         entry.payout.paidAt = clock()
+        entry.payout.error = nil
         payouts[id] = entry
         return adminPayout(entry)
     }
