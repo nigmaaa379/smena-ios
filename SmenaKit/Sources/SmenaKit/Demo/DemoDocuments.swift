@@ -39,7 +39,13 @@ extension DemoAPI {
     func meView() -> Me {
         var view = me
         view.supportUnread = supportUnread
-        guard view.profile != nil else { return view }
+        guard let profile = view.profile else { return view }
+        if profile.isWorker {
+            view.profile?.instantPayouts = store.business.instantPayouts
+            if pricing.enabled { view.profile?.level = store.workerLevel(Self.userId, now: clock()) }
+        } else if profile.isEmployer && pricing.enabled {
+            view.profile?.tariff = subscription()
+        }
         view.offer = offerStatus()
         view.documentsAwaiting = allDocuments().filter(\.isSignable).count
         return view

@@ -141,6 +141,7 @@ struct ShiftReceipt: View {
                         .foregroundStyle(Theme.inkSoft)
                 }
             }
+            ShiftBadges(shift: shift)
             DashedDivider()
             LeaderRow("Дата", value: Format.day(shift.startsAt, now: now), systemImage: "calendar")
             LeaderRow("Время", value: "\(Format.time(shift.startsAt))–\(Format.time(shift.endsAt))", systemImage: "clock")

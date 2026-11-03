@@ -33,6 +33,11 @@ public final class WalletModel {
     /// Открытый счёт с реквизитами (после выставления или по нажатию в списке).
     public var openedTopup: Topup?
 
+    /// Исполнитель: выплаты, которые можно забрать сразу («Получить сейчас»), не дожидаясь обычного срока.
+    public private(set) var instantPayouts: [Payout] = []
+    /// Выплата, которую забирают сейчас.
+    public private(set) var takingId: Int?
+
     private let api: any SmenaAPI
     private let apiBase: URL
     private let debugLinks: Bool
@@ -54,6 +59,32 @@ public final class WalletModel {
         defer { isLoading = false }
         guard let loaded = await attempt({ try await api.wallet() }, onError: { errorMessage = $0.userMessage }) else { return }
         apply(loaded)
+        if loaded.isWorker { await loadInstant() }
+    }
+
+    /// Выплаты для «Получить сейчас»; старый сервер их не помечает — список останется пустым.
+    private func loadInstant() async {
+        guard let earnings = await attempt({ try await api.earnings() }, onError: { _ in }) else { return }
+        instantPayouts = earnings.recent.filter(\.isInstantAvailable)
+    }
+
+    /// «Получить сейчас»: выплата уходит сразу, удержание — 1 % (у «Надёжных» — бесплатно).
+    public func takeNow(_ payout: Payout) async {
+        guard takingId == nil else { return }
+        takingId = payout.id
+        defer { takingId = nil }
+        let id = payout.id
+        guard let result = await attempt({ try await api.instantPayout(id: id) }, onError: { notice = .error($0) }) else { return }
+        if result.status == .paid {
+            let fee = result.instantFee ?? 0
+            notice = Notice("Выплата отправлена: \(Format.money(result.netAmount))"
+                + (fee > 0 ? " (удержано \(Format.money(fee)))." : "."))
+        } else if let error = result.error, !error.isEmpty {
+            notice = Notice(error, style: .error)
+        } else {
+            notice = Notice("Выплата уйдёт в ближайшие минуты.", style: .info)
+        }
+        await load()
     }
 
     private func apply(_ loaded: Wallet) {

@@ -98,6 +98,33 @@ public protocol SmenaAPI: Sendable {
     func createTopup(amount: Int) async throws -> Topup
     func cancelTopup(id: Int) async throws -> Topup
 
+    // Тарифы и своя команда (компания)
+    /// Тарифы, текущая подписка и баланс, из которого она оплачивается.
+    func tariffs() async throws -> TariffsState
+    /// Сколько спишется с баланса при переходе на тариф (с НДС, с зачётом остатка периода).
+    func previewTariff(code: String, points: Int) async throws -> TariffPreview
+    /// Перейти на тариф: платный — сразу со списанием с баланса, «Старт» — со следующего периода.
+    func changeTariff(code: String, points: Int) async throws -> TariffsState
+    /// Цена смены с опциями до публикации.
+    func quoteShift(_ draft: ShiftDraft) async throws -> ShiftQuote
+    func team() async throws -> Team
+    /// Новый код приглашения: старый перестаёт работать.
+    func regenerateTeamCode() async throws -> Team
+    func removeTeamMember(workerId: Int64) async throws -> Team
+    /// Предложить перейти в штат: плата списывается с баланса и вернётся при отказе.
+    func offerHire(workerId: Int64, message: String) async throws -> HireOffer
+    func cancelHireOffer(id: Int) async throws -> HireOffer
+
+    // Команды и уровень (исполнитель)
+    func myTeams() async throws -> [WorkerTeam]
+    func joinTeam(code: String) async throws -> TeamJoin
+    func leaveTeam(employerId: Int64) async throws -> [WorkerTeam]
+    func hireOffers() async throws -> [HireOffer]
+    func decideHireOffer(id: Int, accept: Bool) async throws -> HireOffer
+    func myLevel() async throws -> WorkerLevel
+    /// «Получить сейчас»: выплата уходит сразу, удержание 1 % («Надёжным» — бесплатно).
+    func instantPayout(id: Int) async throws -> Payout
+
     // Документы
     /// Документы пользователя: `kind == nil` — все виды.
     func documents(kind: DocumentKind?, offset: Int, limit: Int) async throws -> DocumentList
