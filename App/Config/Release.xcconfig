@@ -1,0 +1,20 @@
+// Боевой адрес API бота (HTTPS). Замените на адрес своего сервера перед публикацией.
+SMENA_API_BASE_URL = https:/$()/api.nasmenu.ru
+
+// Sign in with Apple: YES — кнопка «Войти через Apple» и entitlement com.apple.developer.applesignin.
+// Включайте после того, как в Apple Developer у App ID ru.nasmenu.app отмечена возможность Sign in with Apple
+// (нужен платный аккаунт), а на сервере задан APPLE_AUDIENCES=ru.nasmenu.app.
+SMENA_APPLE_SIGN_IN = NO
+
+// Пуш-уведомления: YES — запрос разрешения, токен APNs уходит на сервер, entitlement aps-environment.
+// Включайте после того, как у App ID ru.nasmenu.app отмечена возможность Push Notifications (платный аккаунт),
+// а на сервере заданы APNS_KEY_PATH, APNS_KEY_ID, APNS_TEAM_ID и APNS_TOPIC=ru.nasmenu.app (см. docs/PUSH.md бота).
+SMENA_PUSH = NO
+SMENA_APS_ENVIRONMENT = production
+
+// Файл entitlements по сочетанию возможностей: <Sign in with Apple>_<Push>.
+SMENA_ENTITLEMENTS_NO_NO =
+SMENA_ENTITLEMENTS_YES_NO = App/Config/Smena.entitlements
+SMENA_ENTITLEMENTS_NO_YES = App/Config/SmenaPush.entitlements
+SMENA_ENTITLEMENTS_YES_YES = App/Config/SmenaApplePush.entitlements
+CODE_SIGN_ENTITLEMENTS = $(SMENA_ENTITLEMENTS_$(SMENA_APPLE_SIGN_IN)_$(SMENA_PUSH))

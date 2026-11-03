@@ -1,0 +1,24 @@
+{
+  "data": {
+    "pending": 3000,
+    "paid": 0,
+    "month": 3000,
+    "completed": 1,
+    "payout_bank": "Т-Банк",
+    "payout_phone": "+79781234567",
+    "recent": [
+      {
+        "id": 1,
+        "amount": 3000,
+        "status": "pending",
+        "created_at": "2027-06-02T17:00:00+03:00",
+        "paid_at": null,
+        "shift": {
+          "id": 1,
+          "title": "Сборщик заказов",
+          "starts_at": "2027-06-02T09:00:00+03:00"
+        }
+      }
+    ]
+  }
+}
