@@ -97,6 +97,24 @@ public enum BusinessText {
         return "Тариф «\(sub.title)» подключён."
     }
 
+    /// Подсказка под переключателем автопродления.
+    public static func autopayHint(_ autopay: Autopay) -> String {
+        if autopay.isActive, let card = autopay.card {
+            return "В конце периода спишем с баланса, а если на нём не хватит — с карты "
+                + "\(card.title.isEmpty ? "компании" : card.title). Тариф не прервётся."
+        }
+        return "Сейчас тариф продлевается только с баланса: не хватит денег — перейдёте на «Старт». "
+            + "Включите, чтобы недостающее списывалось с карты компании из кошелька."
+    }
+
+    /// Сообщение после переключения автопродления.
+    public static func autopayChanged(_ autopay: Autopay) -> String {
+        if autopay.isActive, let card = autopay.card {
+            return "Автопродление включено: \(card.title.isEmpty ? "карта компании" : card.title)."
+        }
+        return "Автопродление выключено: тариф продлевается только с баланса."
+    }
+
     /// Ставка исполнителя у компании: команда или сколько смен до неё.
     public static func memberRate(_ member: TeamMember, team: Double?, new: Double?) -> String {
         if member.status == .hired { return "В штате" }

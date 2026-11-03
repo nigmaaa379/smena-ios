@@ -72,6 +72,17 @@ public final class TariffsModel {
         await onChanged()
         return true
     }
+
+    /// Переключатель автопродления с карты компании (основной карты из кошелька).
+    public func setAutopay(_ enabled: Bool) async {
+        guard !isSaving, state?.autopay.isActive != enabled else { return }
+        isSaving = true
+        defer { isSaving = false }
+        guard let result = await attempt({ try await api.setAutopay(enabled: enabled, methodId: nil) },
+                                         onError: { notice = .error($0) }) else { return }
+        state = result
+        notice = Notice(BusinessText.autopayChanged(result.autopay))
+    }
 }
 
 /// Своя команда компании: код приглашения, состав, перевод в штат.

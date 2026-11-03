@@ -69,7 +69,9 @@ enum AppEnvironment {
     static func makeAppModel() -> AppModel {
         let latency: Duration = isUITesting ? .zero : .milliseconds(350)
         let live: any SmenaAPI = isOfflineLogin ? DemoAPI(latency: latency) : makeClient(serverURL)
-        return AppModel(api: live, relay: relay, appleSignIn: appleSignInEnabled, allowAnyOAuthHost: isDebugBuild,
+        // Сборка для App Store без Sign in with Apple — только свой вход (почта, телефон): правило App Review 4.8.
+        return AppModel(api: live, relay: relay, appleSignIn: appleSignInEnabled, socialNeedsApple: !isDebugBuild,
+                        allowAnyOAuthHost: isDebugBuild,
                         pushEnvironment: isDebugBuild ? .sandbox : .production, appVersion: appVersion) { role in
             DemoAPI(registeredAs: role, latency: latency, offerAccepted: !isOfferPending)
         }
