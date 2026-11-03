@@ -213,12 +213,19 @@ public struct Profile: Codable, Sendable, Equatable {
     public var tax: TaxInfo?
     /// Реквизиты компании (только у работодателя; `nil` — ещё не заполнены).
     public var company: Company?
+    /// Исполнитель: забирать выплаты сразу после подтверждения смены (удержание 1 %, «Надёжным» — бесплатно).
+    public var instantPayouts: Bool?
+    /// Исполнитель: уровень «Новичок» / «Опытный» / «Надёжный».
+    public var level: WorkerLevel?
+    /// Компания: текущий тариф (если включены тарифы).
+    public var tariff: Subscription?
 
     public init(role: Role, fullName: String, companyName: String? = nil, displayName: String, phone: String,
                 region: String, city: String, innMasked: String, birthDate: String? = nil, verified: Bool = false,
                 blocked: Bool = false, strikes: Int = 0, maxStrikes: Int = 3, notifyNew: Bool = true,
                 rating: Double? = nil, ratingCount: Int = 0, payoutBank: String? = nil, tax: TaxInfo? = nil,
-                company: Company? = nil) {
+                company: Company? = nil, instantPayouts: Bool? = nil, level: WorkerLevel? = nil,
+                tariff: Subscription? = nil) {
         self.role = role
         self.fullName = fullName
         self.companyName = companyName
@@ -238,6 +245,9 @@ public struct Profile: Codable, Sendable, Equatable {
         self.payoutBank = payoutBank
         self.tax = tax
         self.company = company
+        self.instantPayouts = instantPayouts
+        self.level = level
+        self.tariff = tariff
     }
 
     public var isWorker: Bool { role == .worker }
@@ -346,10 +356,13 @@ public struct ProfileUpdate: Codable, Sendable, Equatable {
     public var city: String?
     public var notifyNew: Bool?
     public var payoutBank: String?
+    /// Исполнитель: мгновенные выплаты по умолчанию.
+    public var instantPayouts: Bool?
 
-    public init(city: String? = nil, notifyNew: Bool? = nil, payoutBank: String? = nil) {
+    public init(city: String? = nil, notifyNew: Bool? = nil, payoutBank: String? = nil, instantPayouts: Bool? = nil) {
         self.city = city
         self.notifyNew = notifyNew
         self.payoutBank = payoutBank
+        self.instantPayouts = instantPayouts
     }
 }
