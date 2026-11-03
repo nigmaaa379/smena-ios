@@ -31,6 +31,8 @@ struct DemoBusiness {
     var workerBaseCompleted = 0
     /// Исполнитель: мгновенные выплаты по умолчанию.
     var instantPayouts = false
+    /// Автопродление тарифа с карты: какая карта выбрана (`nil` — выключено).
+    var autopayCard: Int?
 
     static let regularShifts = 3
     static let reliableShifts = 10
@@ -223,9 +225,15 @@ extension DemoAPI {
         }
         let current = tariffOf(store.business.tariff)
         let price = Pricing.withVat(current.price(points: store.business.points), vat)
-        if (try? charge(.subscription, title: "Тариф «\(current.title)», продление на \(pricing.periodDays) дней",
-                        amount: price, what: "Продление")) != nil {
-            store.business.until = end.addingTimeInterval(TimeInterval(pricing.periodDays * 86_400))
+        let title = "Тариф «\(current.title)», продление на \(pricing.periodDays) дней"
+        let renewed = end.addingTimeInterval(TimeInterval(pricing.periodDays * 86_400))
+        if (try? charge(.subscription, title: title, amount: price, what: "Продление")) != nil {
+            store.business.until = renewed
+        } else if let card = store.business.autopayCard.flatMap({ store.wallet.paymentCard($0) }) {
+            // На балансе не хватило — автопродление с карты компании.
+            let id = store.makeId()
+            store.wallet.chargeCard(.subscription, title: title + " (автопродление)", amount: price, card: card, id: id, at: clock())
+            store.business.until = renewed
         } else {
             store.business.tariff = "start"
             store.business.points = 1
@@ -257,7 +265,14 @@ extension DemoAPI {
                          copy.monthlyWithVat = Pricing.withVat(t.monthly, vat)
                          return copy
                      },
-                     extras: pricing.extras, current: subscription(), balance: store.wallet.balanceAvailable, charged: charged)
+                     extras: pricing.extras, current: subscription(), balance: store.wallet.balanceAvailable, charged: charged,
+                     autopay: autopay())
+    }
+
+    private func autopay() -> Autopay {
+        let card = store.business.autopayCard.flatMap { store.wallet.paymentCard($0) }
+        return Autopay(available: pricing.enabled && walletMeta.cards, enabled: card != nil,
+                       card: card.map { AutopayCard(id: $0.id, title: $0.title) })
     }
 
     private func validTariff(_ code: String, points: Int) throws -> Tariff {
@@ -297,6 +312,31 @@ extension DemoAPI {
         let t = try validTariff(code, points: points)
         return TariffPreview(tariff: code, points: points, charge: switchPrice(t, points: points),
                              balance: store.wallet.balanceAvailable)
+    }
+
+    /// Включить автопродление (основная карта, если не выбрана другая) или выключить.
+    public func setAutopay(enabled: Bool, methodId: Int?) async throws -> TariffsState {
+        try await pause()
+        try requireEmployer()
+        guard enabled else {
+            store.business.autopayCard = nil
+            return tariffsState()
+        }
+        guard pricing.enabled, walletMeta.cards else {
+            throw Self.error(409, "conflict", "Автопродление с карты пока не подключено.")
+        }
+        let card: PaymentMethod
+        if let methodId {
+            guard let found = store.wallet.paymentCard(methodId) else { throw Self.error(404, "not_found", "Карта не найдена.") }
+            card = found
+        } else {
+            guard let found = store.wallet.paymentCard() else {
+                throw Self.error(409, "conflict", "Сначала привяжите карту компании в кошельке.")
+            }
+            card = found
+        }
+        store.business.autopayCard = card.id
+        return tariffsState()
     }
 
     public func changeTariff(code: String, points: Int) async throws -> TariffsState {

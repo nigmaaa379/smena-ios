@@ -105,6 +105,8 @@ public protocol SmenaAPI: Sendable {
     func previewTariff(code: String, points: Int) async throws -> TariffPreview
     /// Перейти на тариф: платный — сразу со списанием с баланса, «Старт» — со следующего периода.
     func changeTariff(code: String, points: Int) async throws -> TariffsState
+    /// Автопродление с карты компании: если на балансе не хватит, тариф продлится с карты (`method_id` или основной).
+    func setAutopay(enabled: Bool, methodId: Int?) async throws -> TariffsState
     /// Цена смены с опциями до публикации.
     func quoteShift(_ draft: ShiftDraft) async throws -> ShiftQuote
     func team() async throws -> Team
@@ -141,6 +143,8 @@ public protocol SmenaAPI: Sendable {
     func registerDevice(token: String, environment: PushEnvironment, appVersion: String) async throws -> PushDevice
     /// Выход или отключение уведомлений: пуши аккаунта на токен больше не идут.
     func unregisterDevice(token: String) async throws
+    /// Отчёт о падении или зависании (MetricKit). Принимается и без входа; с сессией — с токеном.
+    func reportCrash(_ report: CrashReport) async throws -> CrashAck
     /// Обращения пользователя, новые сверху.
     func supportTickets(offset: Int, limit: Int) async throws -> SupportTickets
     /// Обращение с перепиской; открытие отмечает ответ поддержки прочитанным.
