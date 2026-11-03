@@ -269,6 +269,65 @@ public final class SmenaClient: SmenaAPI {
     public func createTopup(amount: Int) async throws -> Topup { try await send(.post, "/wallet/topups", body: ["amount": amount]) }
     public func cancelTopup(id: Int) async throws -> Topup { try await send(.delete, "/wallet/topups/\(id)") }
 
+    // MARK: Тарифы и своя команда
+
+    private struct TariffChoice: Encodable {
+        let tariff: String
+        let points: Int
+    }
+
+    private struct QuoteBody: Encodable {
+        let pay: Int
+        let slots: Int
+        let guarantee: Bool
+        let urgent: Bool
+        let insurance: Bool
+        let audience: String
+    }
+
+    public func tariffs() async throws -> TariffsState { try await send(.get, "/tariffs") }
+
+    public func previewTariff(code: String, points: Int) async throws -> TariffPreview {
+        try await send(.post, "/tariffs/preview", body: TariffChoice(tariff: code, points: max(points, 1)))
+    }
+
+    public func changeTariff(code: String, points: Int) async throws -> TariffsState {
+        try await send(.post, "/tariff", body: TariffChoice(tariff: code, points: max(points, 1)))
+    }
+
+    public func quoteShift(_ draft: ShiftDraft) async throws -> ShiftQuote {
+        try await send(.post, "/shifts/quote", body: QuoteBody(pay: draft.pay, slots: draft.slots, guarantee: draft.guarantee,
+                                                               urgent: draft.urgent, insurance: draft.insurance,
+                                                               audience: draft.audience))
+    }
+
+    public func team() async throws -> Team { try await send(.get, "/team") }
+    public func regenerateTeamCode() async throws -> Team { try await send(.post, "/team/code") }
+    public func removeTeamMember(workerId: Int64) async throws -> Team { try await send(.delete, "/team/\(workerId)") }
+
+    public func offerHire(workerId: Int64, message: String) async throws -> HireOffer {
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await send(.post, "/team/\(workerId)/hire", body: text.isEmpty ? [:] : ["message": text])
+    }
+
+    public func cancelHireOffer(id: Int) async throws -> HireOffer { try await send(.post, "/hire-offers/\(id)/cancel") }
+
+    public func myTeams() async throws -> [WorkerTeam] { try await send(.get, "/teams") }
+
+    public func joinTeam(code: String) async throws -> TeamJoin {
+        try await send(.post, "/teams/join", body: ["code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
+    }
+
+    public func leaveTeam(employerId: Int64) async throws -> [WorkerTeam] { try await send(.delete, "/teams/\(employerId)") }
+    public func hireOffers() async throws -> [HireOffer] { try await send(.get, "/hire-offers") }
+
+    public func decideHireOffer(id: Int, accept: Bool) async throws -> HireOffer {
+        try await send(.post, "/hire-offers/\(id)/\(accept ? "accept" : "decline")")
+    }
+
+    public func myLevel() async throws -> WorkerLevel { try await send(.get, "/me/level") }
+    public func instantPayout(id: Int) async throws -> Payout { try await send(.post, "/payouts/\(id)/instant") }
+
     // MARK: Документы
 
     public func documents(kind: DocumentKind?, offset: Int, limit: Int) async throws -> DocumentList {
