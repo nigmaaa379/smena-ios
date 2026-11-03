@@ -43,16 +43,19 @@ public final class AppModel {
     private var liveAPI: any SmenaAPI
     private let makeDemoAPI: @Sendable (Role?) -> any SmenaAPI
     private let appleSignInEnabled: Bool
+    private let socialNeedsApple: Bool
     private let allowAnyOAuthHost: Bool
 
     /// - Parameters:
     ///   - appleSignIn: сборка подписана с Sign in with Apple (`SmenaAppleSignIn` в Info.plist).
+    ///   - socialNeedsApple: сборка для App Store — Telegram, Яндекс ID и VK ID показываются только вместе
+    ///     со входом через Apple (правило App Review 4.8), если есть свой вход по почте или телефону.
     ///   - allowAnyOAuthHost: отладочная сборка — страница входа провайдера может быть на тестовом сервере.
     ///   - pushEnvironment: отладочная сборка получает токены песочницы APNs.
     ///   - appVersion: версия приложения — сервер хранит её рядом с токеном.
     ///   - makeDemoAPI: демо-сервер; роль — сразу зарегистрированный пользователь (для UI-тестов).
     public init(api: any SmenaAPI, relay: SessionRelay? = nil, now: @escaping @Sendable () -> Date = Date.init,
-                appleSignIn: Bool = false, allowAnyOAuthHost: Bool = false,
+                appleSignIn: Bool = false, socialNeedsApple: Bool = false, allowAnyOAuthHost: Bool = false,
                 pushEnvironment: PushEnvironment = .production, appVersion: String = "",
                 makeDemoAPI: @escaping @Sendable (Role?) -> any SmenaAPI) {
         self.pushEnvironment = pushEnvironment
@@ -61,6 +64,7 @@ public final class AppModel {
         self.api = api
         self.now = now
         appleSignInEnabled = appleSignIn
+        self.socialNeedsApple = socialNeedsApple
         self.allowAnyOAuthHost = allowAnyOAuthHost
         self.makeDemoAPI = makeDemoAPI
         relay?.onUnauthorized = { [weak self] in self?.sessionExpired() }
@@ -73,13 +77,28 @@ public final class AppModel {
     /// Способы входа, которые включил сервер и умеет эта сборка: Apple — только с подписанной возможностью,
     /// Telegram — только если на сервере настроен бот.
     public var authMethods: [AuthMethod] {
-        (meta?.authSettings.available ?? [.telegram]).filter { method in
+        let methods = (meta?.authSettings.available ?? [.telegram]).filter { method in
             switch method {
             case .apple: appleSignInEnabled
             case .telegram: !(meta?.botUsername ?? "").isEmpty
             default: true
             }
         }
+        return Self.storeCompliant(methods, appleSignIn: appleSignInEnabled, socialNeedsApple: socialNeedsApple)
+    }
+
+    /// Правило App Review 4.8: вход через сторонние сервисы (Telegram, Яндекс ID, VK ID) — только рядом со входом
+    /// через Apple. Без Apple в сборке для App Store они скрываются, если остаётся свой вход по почте или телефону.
+    public nonisolated static func storeCompliant(_ methods: [AuthMethod], appleSignIn: Bool, socialNeedsApple: Bool) -> [AuthMethod] {
+        guard socialNeedsApple, !appleSignIn else { return methods }
+        let own = methods.filter { $0.otpChannel != nil }
+        return own.isEmpty ? methods : own
+    }
+
+    /// Отправить накопленные отчёты о падениях на настоящий сервер (демо-режим их не принимает).
+    @discardableResult
+    public func sendCrashReports(_ queue: CrashQueue) async -> Int {
+        await queue.flush(using: liveAPI)
     }
 
     /// Запуск: справочники, затем проверка сохранённой сессии.

@@ -295,6 +295,15 @@ public final class SmenaClient: SmenaAPI {
         try await send(.post, "/tariff", body: TariffChoice(tariff: code, points: max(points, 1)))
     }
 
+    private struct AutopayBody: Encodable {
+        let enabled: Bool
+        let methodId: Int?
+    }
+
+    public func setAutopay(enabled: Bool, methodId: Int?) async throws -> TariffsState {
+        try await send(.post, "/tariffs/autopay", body: AutopayBody(enabled: enabled, methodId: methodId))
+    }
+
     public func quoteShift(_ draft: ShiftDraft) async throws -> ShiftQuote {
         try await send(.post, "/shifts/quote", body: QuoteBody(pay: draft.pay, slots: draft.slots, guarantee: draft.guarantee,
                                                                urgent: draft.urgent, insurance: draft.insurance,
@@ -365,6 +374,27 @@ public final class SmenaClient: SmenaAPI {
     public func unregisterDevice(token: String) async throws {
         _ = try await raw(.delete, "/devices/\(Self.segment(token))", query: [], body: Optional<NoBody>.none,
                           authorized: true, reportsUnauthorized: false)
+    }
+
+    private struct CrashBody: Encodable {
+        let platform: String
+        let kind: String
+        let title: String
+        let message: String
+        let stack: String
+        let appVersion: String
+        let osVersion: String
+        let device: String
+    }
+
+    /// Без действующей сессии отчёт уходит анонимно: сбой мог случиться и до входа.
+    public func reportCrash(_ report: CrashReport) async throws -> CrashAck {
+        let body = CrashBody(platform: report.platform, kind: report.kind.rawValue, title: report.title,
+                             message: report.message, stack: report.stack, appVersion: report.appVersion,
+                             osVersion: report.osVersion, device: report.device)
+        let signedIn = await tokens.load()?.isValid(at: now()) == true
+        return try decode(try await raw(.post, "/crashes", query: [], body: body, authorized: signedIn,
+                                        reportsUnauthorized: false))
     }
 
     public func supportTickets(offset: Int, limit: Int) async throws -> SupportTickets {
