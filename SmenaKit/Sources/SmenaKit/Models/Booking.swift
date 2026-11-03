@@ -63,23 +63,27 @@ public struct Booking: Decodable, Sendable, Equatable, Hashable, Identifiable {
     public var record: BookingRecord
     public var shift: Shift
     public var employerPhone: String?
+    /// Когда откроются контакты работодателя, если пока скрыты.
+    public var contactsOpenAt: Date?
 
-    public init(record: BookingRecord, shift: Shift, employerPhone: String? = nil) {
+    public init(record: BookingRecord, shift: Shift, employerPhone: String? = nil, contactsOpenAt: Date? = nil) {
         self.record = record
         self.shift = shift
         self.employerPhone = employerPhone
+        self.contactsOpenAt = contactsOpenAt
     }
 
     public var id: Int { record.id }
     public var status: BookingStatus { record.status }
 
-    private enum CodingKeys: String, CodingKey { case shift, employerPhone }
+    private enum CodingKeys: String, CodingKey { case shift, employerPhone, contactsOpenAt }
 
     public init(from decoder: Decoder) throws {
         record = try BookingRecord(from: decoder)
         let container = try decoder.container(keyedBy: CodingKeys.self)
         shift = try container.decode(Shift.self, forKey: .shift)
         employerPhone = try container.decodeIfPresent(String.self, forKey: .employerPhone)
+        contactsOpenAt = try container.decodeIfPresent(Date.self, forKey: .contactsOpenAt)
     }
 }
 
@@ -107,18 +111,29 @@ public enum CheckInProof: Sendable, Equatable {
 
 public struct RosterWorker: Codable, Sendable, Equatable, Hashable {
     public var name: String
+    /// Пусто, пока телефон скрыт (`phoneHidden`).
     public var phone: String
     public var rating: Double?
     public var ratingCount: Int
     public var strikes: Int
+    public var id: Int64?
+    /// Телефон откроется после первой смены, в своей команде или за 2 часа до начала.
+    public var phoneHidden: Bool?
+    public var level: LevelCode?
 
-    public init(name: String, phone: String, rating: Double? = nil, ratingCount: Int = 0, strikes: Int = 0) {
+    public init(name: String, phone: String, rating: Double? = nil, ratingCount: Int = 0, strikes: Int = 0,
+                id: Int64? = nil, phoneHidden: Bool = false, level: LevelCode? = nil) {
         self.name = name
         self.phone = phone
         self.rating = rating
         self.ratingCount = ratingCount
         self.strikes = strikes
+        self.id = id
+        self.phoneHidden = phoneHidden
+        self.level = level
     }
+
+    public var isPhoneHidden: Bool { (phoneHidden ?? false) || phone.isEmpty }
 }
 
 /// Строка состава смены для работодателя.
