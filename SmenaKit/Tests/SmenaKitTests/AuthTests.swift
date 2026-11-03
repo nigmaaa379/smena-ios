@@ -392,3 +392,16 @@ struct AuthFlowTests {
 final class LinkedBox {
     var identity: Identity?
 }
+
+@Suite("Вход в сборке для App Store")
+struct StoreLoginTests {
+    /// Правило App Review 4.8: без входа через Apple — только свой вход по почте или телефону.
+    @Test func storeBuildHidesSocialLoginWithoutApple() {
+        let all: [AuthMethod] = [.telegram, .email, .phone, .yandex, .vk]
+        #expect(AppModel.storeCompliant(all, appleSignIn: false, socialNeedsApple: true) == [.email, .phone])
+        #expect(AppModel.storeCompliant(all + [.apple], appleSignIn: true, socialNeedsApple: true) == all + [.apple])
+        // Своего входа нет — ничего не прячем, иначе войти будет нельзя.
+        #expect(AppModel.storeCompliant([.telegram, .vk], appleSignIn: false, socialNeedsApple: true) == [.telegram, .vk])
+        #expect(AppModel.storeCompliant(all, appleSignIn: false, socialNeedsApple: false) == all)
+    }
+}
