@@ -1,0 +1,10 @@
+Test Case '-[SmenaUITests.SmenaUITests testDarkModeAndLargeText]' passed (13.591 seconds).
+Test Case '-[SmenaUITests.SmenaUITests testDocuments]' passed (29.385 seconds).
+Test Case '-[SmenaUITests.SmenaUITests testEmployerJourney]' passed (28.682 seconds).
+Test Case '-[SmenaUITests.SmenaUITests testLoginScreen]' passed (10.005 seconds).
+Test Case '-[SmenaUITests.SmenaUITests testRegistration]' passed (18.332 seconds).
+Test Case '-[SmenaUITests.SmenaUITests testSupport]' passed (44.615 seconds).
+Test Case '-[SmenaUITests.SmenaUITests testWorkerJourney]' passed (34.225 seconds).
+	 Executed 7 tests, with 0 failures (0 unexpected) in 178.835 (178.837) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 178.835 (178.838) seconds
+** TEST SUCCEEDED **

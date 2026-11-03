@@ -1,0 +1,20 @@
+Ресурсы:
+  ✓ App/Resources/Fonts/SmenaMono-Bold.ttf
+  ✓ App/Resources/Fonts/SmenaMono-CondensedHeavy.ttf
+  ✓ App/Resources/Fonts/SmenaMono-Heavy.ttf
+  ✓ App/Resources/Fonts/SmenaMono-Light.ttf
+  ✓ App/Resources/Fonts/SmenaMono-Regular.ttf
+  ✓ App/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+Устанавливаю XcodeGen через Homebrew…
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest xcodegen (2.46.0)
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ Bottle xcodegen (2.46.0)
+[34m==>[0m [1mPouring xcodegen--2.46.0.arm64_sequoia.bottle.1.tar.gz[0m
+🍺  /opt/homebrew/Cellar/xcodegen/2.46.0: 38 files, 7.5MB
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at Smena.xcodeproj
+
+Готово. Откройте Smena.xcodeproj, выберите свою команду в Signing & Capabilities и запустите на iPhone.

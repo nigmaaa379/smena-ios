@@ -1,0 +1,4 @@
+✘ Test adminJourney() skipped.
+✘ Test employerJourney() skipped.
+✘ Test workerJourney() skipped.
+✔ Test run with 195 tests passed after 0.083 seconds.
