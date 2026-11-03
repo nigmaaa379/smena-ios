@@ -2,7 +2,7 @@ import SmenaKit
 import SwiftUI
 
 enum MainTab: Hashable {
-    case feed, bookings, earnings, employerShifts, admin, profile
+    case feed, bookings, wallet, employerShifts, admin, profile
 }
 
 /// Переключение вкладок из глубины экранов (например, «Открыть мои смены» после записи).
@@ -17,7 +17,7 @@ final class TabRouter {
     }
 }
 
-/// Вкладки: исполнитель — смены, мои смены, заработок; компания — свои смены; админ — панель.
+/// Вкладки: исполнитель — смены, мои смены; компания — свои смены; у обоих — кошелёк; админ — панель.
 struct MainTabsView: View {
     @Environment(AppModel.self) private var app
     @State private var router: TabRouter
@@ -40,14 +40,14 @@ struct MainTabsView: View {
                 MyShiftsView(api: app.api) { await app.refreshMe() }
                     .tabItem { Label("Мои смены", systemImage: "checklist") }
                     .tag(MainTab.bookings)
-                EarningsView(api: app.api) { app.update($0) }
-                    .tabItem { Label("Заработок", systemImage: "rublesign.circle") }
-                    .tag(MainTab.earnings)
             } else {
                 EmployerShiftsView(api: app.api)
                     .tabItem { Label("Мои смены", systemImage: "calendar") }
                     .tag(MainTab.employerShifts)
             }
+            WalletView(api: app.api, apiBase: AppEnvironment.serverURL)
+                .tabItem { Label("Кошелёк", systemImage: "wallet.pass") }
+                .tag(MainTab.wallet)
             if me.isAdmin {
                 AdminView(api: app.api)
                     .tabItem { Label("Админ", systemImage: "shield.lefthalf.filled") }
@@ -59,5 +59,9 @@ struct MainTabsView: View {
         }
         .tint(Theme.pink)
         .environment(router)
+        // Сервер требует принять оферту: лист появляется сам, «Позже» откладывает его до следующего запуска.
+        .sheet(isPresented: Binding(get: { app.offerPrompt }, set: { if !$0 { app.offerPostponed = true } })) {
+            if let offer = app.me?.offer { OfferSheet(offer: offer) }
+        }
     }
 }

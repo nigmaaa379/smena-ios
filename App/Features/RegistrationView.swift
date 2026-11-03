@@ -8,10 +8,10 @@ struct RegistrationView: View {
     @State private var showConsent = false
     @FocusState private var focus: Field?
 
-    private enum Field: Hashable { case fullName, company, contact, phone, inn }
+    private enum Field: Hashable { case fullName, contact, phone, inn }
 
-    init(api: any SmenaAPI, meta: Meta) {
-        _model = State(initialValue: RegistrationModel(api: api, meta: meta))
+    init(api: any SmenaAPI, meta: Meta, prefill: Prefill? = nil) {
+        _model = State(initialValue: RegistrationModel(api: api, meta: meta, prefill: prefill))
     }
 
     var body: some View {
@@ -125,16 +125,10 @@ struct RegistrationView: View {
     @ViewBuilder
     private var employerFields: some View {
         @Bindable var model = model
-        FormField(label: "Название компании", error: model.issues["company_name"]) {
-            TextField("ООО «Южный склад»", text: $model.companyName)
-                .textContentType(.organizationName)
-                .submitLabel(.next)
-                .focused($focus, equals: .company)
-                .onSubmit { focus = .contact }
-                .accessibilityIdentifier("registration.company")
-        }
-        .onChange(of: model.companyName) { model.clearIssue("company_name") }
-        FormField(label: "Контактное лицо", error: model.issues["contact_name"]) {
+        CompanyFieldsView(model: model.company)
+        DashedDivider()
+        FormField(label: "Контактное лицо", hint: "Необязательно — если на связи не подписант",
+                  error: model.issues["contact_name"]) {
             TextField("Имя и фамилия", text: $model.contactName)
                 .textContentType(.name)
                 .textInputAutocapitalization(.words)
@@ -160,15 +154,17 @@ struct RegistrationView: View {
             CityPicker(meta: model.meta, selection: $model.city)
         }
         .onChange(of: model.city) { model.clearIssue("city") }
-        FormField(label: "ИНН",
-                  hint: model.role == .worker ? "12 цифр. Работаете как самозанятый" : "10 цифр для юрлица или 12 для ИП",
-                  error: model.issues["inn"]) {
-            TextField(model.role == .worker ? "123456789012" : "7707083893", text: $model.inn)
-                .keyboardType(.numberPad)
-                .focused($focus, equals: .inn)
-                .accessibilityIdentifier("registration.inn")
+        if model.role == .worker {
+            FormField(label: "ИНН", hint: "12 цифр. Проверим в ФНС, что вы самозанятый или ИП",
+                      error: model.issues["inn"]) {
+                TextField("123456789012", text: $model.inn)
+                    .keyboardType(.numberPad)
+                    .focused($focus, equals: .inn)
+                    .accessibilityIdentifier("registration.inn")
+            }
+            .onChange(of: model.inn) { model.clearIssue("inn") }
+            InfoNote(text: model.meta.taxMeta.howToRegister, systemImage: "checkmark.seal.fill")
         }
-        .onChange(of: model.inn) { model.clearIssue("inn") }
     }
 
     private var consentField: some View {

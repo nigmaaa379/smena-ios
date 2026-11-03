@@ -7,6 +7,9 @@ struct DemoShift {
     var extraBooked = 0
     /// Когда работодатель внёс оплату смены (безопасная сделка).
     var paidAt: Date?
+    /// Чем оплачена смена и название способа для истории кошелька.
+    var source: FundingSource?
+    var methodTitle: String?
 }
 
 struct DemoBooking {
@@ -38,14 +41,71 @@ struct DemoStore {
     var payouts: [Int: DemoPayout] = [:]
     var people: [Int64: DemoPerson] = [:]
     var disputes: [Int: Dispute] = [:]
+    /// Кошелёк демо-пользователя: карты, номера СБП, счета, баланс компании.
+    var wallet = DemoWallet()
+    /// Принятие оферты и подписанные акты.
+    var documents = DemoDocuments()
+    /// Обращения в поддержку и токены устройств.
+    var support = DemoSupport()
+    /// Тариф компании, своя команда, предложения перейти в штат.
+    var business = DemoBusiness()
     private var nextId = 100
 
     static let noBank = "Исполнитель не указал банк для выплаты по СБП"
 
+    /// Банки — участники СБП (демо-список).
+    static let sbpBanks = [
+        "Сбербанк", "Т-Банк", "ВТБ", "Альфа-Банк", "Газпромбанк", "Райффайзенбанк", "Озон Банк", "Яндекс Банк",
+        "Совкомбанк", "Почта Банк", "ПСБ", "Росбанк", "МТС Банк", "Россельхозбанк", "Уралсиб", "Открытие",
+        "Банк РНКБ", "Генбанк", "ЧБРР", "Банк Санкт-Петербург", "Ак Барс", "Хоум Банк", "Ренессанс Банк",
+    ]
+
+    static func confirmedTax(_ now: Date) -> TaxInfo {
+        TaxInfo(status: .confirmed, form: "npd", formTitle: "Самозанятый (НПД)", checkedAt: now, canBook: true,
+                message: "Статус подтверждён: Самозанятый (НПД).")
+    }
+
+    static func notRegisteredTax(_ now: Date) -> TaxInfo {
+        TaxInfo(status: .notRegistered, checkedAt: now, canBook: false,
+                message: "По данным ФНС вы не самозанятый и не ИП. Брать смены могут только самозанятые или ИП. "
+                    + "Оформите статус самозанятого в приложении «Мой налог» — это бесплатно и занимает 5–10 минут: "
+                    + "нужен паспорт или вход через Госуслуги. Затем нажмите «Проверить снова».")
+    }
+
+    static let demoBIK = "044525225"
+
+    /// Реквизиты демо-компании: проходят те же проверки, что на сервере.
+    static func demoCompany(inn: String, name: String, signatory: String) -> Company {
+        let individual = inn.count == 12
+        return Company(
+            legalForm: individual ? "ip" : "ooo",
+            legalFormTitle: individual ? "Индивидуальный предприниматель" : "Юрлицо (ООО, АО)",
+            inn: inn, kpp: individual ? "" : String(inn.prefix(4)) + "01001",
+            ogrn: individual ? "304500116000157" : "1027700132195",
+            fullName: individual ? "Индивидуальный предприниматель \(signatory)" : name, shortName: name,
+            legalAddress: "295000, Республика Крым, г. Симферополь, ул. Киевская, д. 1", source: "registry",
+            registryStatus: "active", signatoryName: signatory,
+            signatoryPosition: individual ? "Индивидуальный предприниматель" : "Генеральный директор",
+            signatoryBasis: individual ? "egrip" : "charter",
+            signatoryBasisTitle: individual ? "Запись в ЕГРИП (ИП подписывает сам)" : "Устав",
+            bik: demoBIK, bankName: "ПАО Сбербанк",
+            account: Validation.withAccountKey(bik: demoBIK, account: "40702810000000012345"),
+            corrAccount: "30101810400000000225", docEmail: "docs@example.ru")
+    }
+
+    static func masked(_ inn: String) -> String { String(repeating: "•", count: max(0, inn.count - 4)) + inn.suffix(4) }
+
     init(meta: Meta, userId: Int64) {
         self.meta = meta
         self.userId = userId
-        me = Me(telegramId: userId, isAdmin: true, registered: false, profile: nil)
+        me = Self.freshMe(userId: userId, now: Date(timeIntervalSince1970: 0))
+    }
+
+    /// Новый демо-аккаунт: вход через Telegram.
+    static func freshMe(userId: Int64, now: Date) -> Me {
+        Me(userId: userId, telegramId: 100_000 + userId, isAdmin: true, registered: false, profile: nil,
+           identities: [Identity(id: 1, provider: AuthMethod.telegram.rawValue, title: "Telegram", display: "@demo_user",
+                                 createdAt: now)])
     }
 
     mutating func makeId() -> Int {
@@ -127,18 +187,23 @@ struct DemoStore {
                 phone: "+7978555\(String(format: "%04d", id))", region: "Крым", city: "Симферополь",
                 innMasked: "••••••7389", verified: true, rating: rating, ratingCount: count), inn: "7707083893")
         }
-        for (id, name, city, region) in [(Int64(60), "ИП Новиков", "Ялта", "Крым"),
-                                         (61, "ООО «Южный берег»", "Донецк", "ДНР")] {
+        for (id, name, city, region, inn) in [(Int64(60), "ИП Новиков", "Ялта", "Крым", "500100732259"),
+                                              (61, "ООО «Южный берег»", "Донецк", "ДНР", "7707083893")] {
+            var company = Self.demoCompany(inn: inn, name: name, signatory: "Новиков Сергей Петрович")
+            if id == 61 {
+                company.source = "manual"
+                company.registryStatus = ""
+            }
             people[id] = DemoPerson(id: id, profile: Profile(
                 role: .employer, fullName: "Новиков Сергей", companyName: name, displayName: name,
-                phone: "+7978444\(String(format: "%04d", id))", region: region, city: city, innMasked: "••••••7389"),
-                inn: "7707083893")
+                phone: "+7978444\(String(format: "%04d", id))", region: region, city: city, innMasked: Self.masked(inn),
+                company: company), inn: inn)
         }
         for (id, name, rating, count, strikes) in Self.workers {
             people[id] = DemoPerson(id: id, profile: Profile(
                 role: .worker, fullName: name, displayName: name, phone: "+7978333\(String(format: "%04d", id))",
                 region: "Крым", city: "Симферополь", innMasked: "••••••2259", strikes: strikes, rating: rating,
-                ratingCount: count, payoutBank: "Сбербанк"), inn: "500100732259")
+                ratingCount: count, payoutBank: "Сбербанк", tax: Self.confirmedTax(now)), inn: "500100732259")
         }
 
         let calendar = MoscowTime.calendar
@@ -209,13 +274,14 @@ struct DemoStore {
     }
 
     /// Регистрация исполнителя + его история: смена скоро (окно отметки открыто), завершённые смены, выплаты.
-    mutating func applyWorker(fullName: String, birthDate: String, phone: String, city: String, inn: String, now: Date) {
+    mutating func applyWorker(fullName: String, birthDate: String, phone: String, city: String, inn: String, now: Date,
+                              tax: TaxInfo? = nil) {
         let region = meta.region(ofCity: city)?.name ?? ""
         me.registered = true
         me.profile = Profile(role: .worker, fullName: fullName, displayName: fullName, phone: phone, region: region,
                              city: city, innMasked: String(repeating: "•", count: max(0, inn.count - 4)) + inn.suffix(4),
                              birthDate: birthDate, verified: true, maxStrikes: meta.rules.maxStrikes, rating: 4.9,
-                             ratingCount: 7)
+                             ratingCount: 7, tax: tax ?? Self.confirmedTax(now))
         guard let place = meta.city(named: city) else { return }
         let calendar = MoscowTime.calendar
         let today = calendar.startOfDay(for: now)
@@ -253,13 +319,16 @@ struct DemoStore {
     }
 
     /// Регистрация работодателя (в демо компания сразу проверена) + смены с составом в разных статусах.
-    mutating func applyEmployer(company: String, contact: String, phone: String, city: String, inn: String, now: Date) {
+    mutating func applyEmployer(requisites: Company, contact: String, phone: String, city: String, now: Date) {
         let region = meta.region(ofCity: city)?.name ?? ""
+        let company = requisites.displayName
+        var saved = requisites
+        saved.updatedAt = now
         me.registered = true
         me.profile = Profile(role: .employer, fullName: contact, companyName: company, displayName: company, phone: phone,
-                             region: region, city: city,
-                             innMasked: String(repeating: "•", count: max(0, inn.count - 4)) + inn.suffix(4),
-                             verified: true, maxStrikes: meta.rules.maxStrikes, rating: 4.8, ratingCount: 11)
+                             region: region, city: city, innMasked: Self.masked(requisites.inn),
+                             verified: true, maxStrikes: meta.rules.maxStrikes, rating: 4.8, ratingCount: 11,
+                             company: saved)
         guard let place = meta.city(named: city) else { return }
         let calendar = MoscowTime.calendar
         let today = calendar.startOfDay(for: now)
@@ -377,8 +446,11 @@ extension DemoAPI {
         }
         var shift = store.withCounts(owned.shift)
         shift.checkinCode = nil
-        let phone = stored.record.status.isActive ? people[owned.ownerId]?.profile.phone ?? "+79785550050" : nil
-        return Booking(record: recordWithRating(stored), shift: shift, employerPhone: phone)
+        let active = stored.record.status.isActive
+        let open = store.contactsOpen(owned.ownerId, Self.userId, shift: owned.shift, now: clock())
+        let phone = active && open ? people[owned.ownerId]?.profile.phone ?? "+79785550050" : nil
+        return Booking(record: recordWithRating(stored), shift: shift, employerPhone: phone,
+                       contactsOpenAt: active && !open ? store.contactsOpenAt(owned.shift) : nil)
     }
 
     func allPeople() -> [DemoPerson] {
@@ -409,7 +481,7 @@ extension DemoAPI {
                   companyName: person.profile.companyName, phone: person.profile.phone, region: person.profile.region,
                   city: person.profile.city, inn: person.inn, verified: person.profile.verified,
                   blocked: person.profile.blocked, strikes: person.profile.strikes, rating: person.profile.rating,
-                  ratingCount: person.profile.ratingCount)
+                  ratingCount: person.profile.ratingCount, tax: person.profile.tax, company: person.profile.company)
     }
 
     func adminPayout(_ entry: DemoPayout) -> AdminPayout {

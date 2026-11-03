@@ -1,7 +1,8 @@
 import SmenaKit
 import SwiftUI
 
-/// Вход через Telegram-бота: приложение получает ссылку, пользователь подтверждает вход в боте.
+/// Вход: Telegram-бот, код на почту или телефон, Яндекс ID, VK ID, Apple — что включено на сервере.
+/// Аккаунт один: первый вход создаёт его, остальные способы привязываются в профиле.
 struct LoginView: View {
     @Environment(AppModel.self) private var app
     @State private var model: LoginModel
@@ -20,7 +21,7 @@ struct LoginView: View {
                 ExampleTicket()
                     .padding(.vertical, 6)
                 loginPanel
-                Text("Для исполнителей бесплатно. Нужен только Telegram.")
+                Text(footnote)
                     .font(.smena(.caption))
                     .foregroundStyle(Theme.onGroundDim)
             }
@@ -78,11 +79,19 @@ struct LoginView: View {
         return Format.count(count, "город", "города", "городов") + " Крыма, ДНР и ЛНР"
     }
 
+    private var footnote: String {
+        let titles = app.authMethods.map(\.accusativeTitle)
+        guard titles.count > 1, let last = titles.last else { return "Для исполнителей бесплатно." }
+        return "Для исполнителей бесплатно. Войти можно через " + titles.dropLast().joined(separator: ", ") + " или " + last + "."
+    }
+
     @ViewBuilder
     private var loginPanel: some View {
         if case .waiting(let start) = model.state {
             WaitingTicket(start: start, botUsername: app.meta?.botUsername,
-                          open: { open(start) }, cancel: { model.cancel() })
+                          open: { TelegramOpener.open(start) }, cancel: { model.cancel() })
+        } else if app.isFinishingSignIn {
+            FinishingTicket()
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 if let problem {
@@ -94,13 +103,16 @@ struct LoginView: View {
                         .background(Theme.onGround.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                AsyncButton {
-                    if let start = await model.start() { open(start) }
-                } label: {
-                    Label("Войти через Telegram", systemImage: "paperplane.fill")
+                if app.authMethods.isEmpty {
+                    Text("На сервере пока не включён ни один способ входа. Посмотрите демо или укажите другой сервер.")
+                        .font(.smena(.callout))
+                        .foregroundStyle(Theme.onGround)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    AuthMethodsPanel(methods: app.authMethods) {
+                        if let start = await model.start() { TelegramOpener.open(start) }
+                    }
                 }
-                .buttonStyle(.smena(.paper))
-                .accessibilityIdentifier("login.telegram")
                 Button("Посмотреть демо") { showDemo = true }
                     .buttonStyle(.smena(.ghost))
                     .accessibilityIdentifier("login.demo")
@@ -114,51 +126,6 @@ struct LoginView: View {
         case .expired: "Время на подтверждение вышло. Нажмите «Войти» ещё раз."
         case .failed(let message): message
         default: nil
-        }
-    }
-
-    /// Открыть бота в приложении Telegram, а если его нет — в браузере.
-    private func open(_ start: LoginStart) {
-        Task {
-            let opened = await UIApplication.shared.open(start.appLink)
-            if !opened { _ = await UIApplication.shared.open(start.deepLink) }
-        }
-    }
-}
-
-/// Ожидание подтверждения в боте — чек с обратным отсчётом.
-private struct WaitingTicket: View {
-    let start: LoginStart
-    let botUsername: String?
-    let open: () -> Void
-    let cancel: () -> Void
-
-    var body: some View {
-        ReceiptCard {
-            ReceiptTitle(text: "Вход через Telegram")
-            Text("Откройте бота\(botUsername.map { " @\($0)" } ?? "") и нажмите «Подтвердить вход». Приложение войдёт само.")
-                .font(.smena(.body))
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                ProgressView()
-                    .tint(Theme.ink)
-                Text("Ждём подтверждения…")
-                    .font(.smena(.callout))
-                    .foregroundStyle(Theme.inkSoft)
-            }
-            .accessibilityElement(children: .combine)
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                LeaderRow("Ссылка действует", value: Format.countdown(to: start.expiresAt, now: context.date),
-                          systemImage: "timer")
-            }
-            DoubleRule()
-            Button(action: open) {
-                Label("Открыть Telegram", systemImage: "paperplane.fill")
-            }
-            .buttonStyle(.smena(.ink))
-            .accessibilityIdentifier("login.openTelegram")
-            Button("Отмена", action: cancel)
-                .buttonStyle(.smena(.outline))
         }
     }
 }

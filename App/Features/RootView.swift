@@ -23,14 +23,14 @@ struct RootView: View {
             LoginView(app: app)
         case .registration:
             if let meta = app.meta {
-                RegistrationView(api: app.api, meta: meta)
+                RegistrationView(api: app.api, meta: meta, prefill: app.me?.prefill)
             } else {
                 LaunchView()
             }
         case .ready:
             if let me = app.me, let profile = me.profile {
                 MainTabsView(me: me, profile: profile)
-                    .id(me.telegramId)
+                    .id(me.accountId)
             } else {
                 LaunchView()
             }

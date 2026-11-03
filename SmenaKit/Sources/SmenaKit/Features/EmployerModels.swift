@@ -60,18 +60,30 @@ public final class ShiftFormModel {
     public var pay = 2500
     public var slots = 1
     public var description = ""
+    /// Гарантия выхода: замена или возврат денег, если исполнитель не пришёл.
+    public var guarantee = false
+    /// «Срочно»: смена поднята в ленте и разослана сразу.
+    public var urgent = false
+    /// Страховка от несчастного случая для каждого исполнителя.
+    public var insurance = false
+    /// Только своей команде — по ставке команды.
+    public var teamOnly = false
 
     public private(set) var showIssues = false
     public private(set) var isSubmitting = false
     public private(set) var errorMessage: String?
 
     public let meta: Meta
+    /// Тариф компании из профиля: ставки комиссии и опций.
+    public let tariff: Subscription?
     private let api: any SmenaAPI
     private let now: @Sendable () -> Date
 
-    public init(api: any SmenaAPI, meta: Meta, city: String, now: @escaping @Sendable () -> Date = Date.init) {
+    public init(api: any SmenaAPI, meta: Meta, city: String, tariff: Subscription? = nil,
+                now: @escaping @Sendable () -> Date = Date.init) {
         self.api = api
         self.meta = meta
+        self.tariff = tariff
         self.now = now
         let place = meta.city(named: city) ?? meta.cities.first
         self.city = place?.name ?? city
@@ -85,9 +97,27 @@ public final class ShiftFormModel {
         endsAt = calendar.date(byAdding: .hour, value: 17, to: tomorrow) ?? tomorrow
     }
 
+    /// Тарифы и опции включены на сервере (иначе — одна комиссия `escrow.fee_pct`).
+    public var tariffsEnabled: Bool { meta.pricingInfo.enabled }
+
+    public var rates: Pricing.Rates {
+        tariffsEnabled ? Pricing.rates(meta.pricingInfo, subscription: tariff) : Pricing.flat(feePct: meta.escrowRules.feePct)
+    }
+
+    /// На тарифе «Сеть» гарантия входит в тариф.
+    public var guaranteeIncluded: Bool { tariffsEnabled && rates.guaranteeIncluded }
+
+    /// Цена смены: выплаты, комиссия по ставке новой пары (или команды), опции, НДС.
+    public var breakdown: PriceBreakdown {
+        Pricing.quote(pay: pay, slots: slots, guarantee: guarantee || guaranteeIncluded, urgent: urgent,
+                      insurance: insurance, teamOnly: teamOnly, rates: rates)
+    }
+
     public var draft: ShiftDraft {
         ShiftDraft(title: title, category: category, city: city, address: address, lat: lat, lon: lon,
-                   startsAt: startsAt, endsAt: endsAt, pay: pay, slots: slots, description: description)
+                   startsAt: startsAt, endsAt: endsAt, pay: pay, slots: slots, description: description,
+                   guarantee: tariffsEnabled && (guarantee || guaranteeIncluded), urgent: tariffsEnabled && urgent,
+                   insurance: tariffsEnabled && insurance, audience: teamOnly ? "team" : "all")
     }
 
     public var issues: [String: String] {
@@ -101,8 +131,9 @@ public final class ShiftFormModel {
     /// Смену нужно оплатить заранее — исполнители увидят её после оплаты.
     public var needsPrepayment: Bool { meta.escrowRules.enabled && meta.escrowRules.required }
 
-    /// Сколько внести за смену: оплата × места + комиссия сервиса.
+    /// Сколько внести за смену: оплата × места + комиссия сервиса (с тарифами — опции и НДС).
     public var prepaymentTotal: Int {
+        if tariffsEnabled { return breakdown.total }
         let amount = pay * slots
         return amount + Int((Double(amount * meta.escrowRules.feePct) / 100).rounded())
     }
@@ -150,19 +181,41 @@ public final class RosterModel {
     /// Страница оплаты у платёжного партнёра — экран открывает её и сбрасывает.
     public var paymentURL: URL?
     public var notice: Notice?
+    /// Кошелёк компании: сохранённые карты и баланс для оплаты смены. `nil` — только страница оплаты.
+    public private(set) var wallet: Wallet?
+    /// Выбранный способ оплаты (`FundingOption.id`); `nil` — предложенный по умолчанию.
+    public var selectedOptionId: String?
 
     private let api: any SmenaAPI
     private let rules: Rules
     private let escrow: EscrowRules
+    private let walletMeta: WalletMeta
     private let now: @Sendable () -> Date
 
     public init(api: any SmenaAPI, shift: Shift, rules: Rules, escrow: EscrowRules = EscrowRules(),
-                now: @escaping @Sendable () -> Date = Date.init) {
+                walletMeta: WalletMeta = WalletMeta(), now: @escaping @Sendable () -> Date = Date.init) {
         self.api = api
         self.shift = shift
         self.rules = rules
         self.escrow = escrow
+        self.walletMeta = walletMeta
         self.now = now
+    }
+
+    public var fundingOptions: [FundingOption] {
+        guard let funding else { return [] }
+        return FundingOption.options(funding, wallet: wallet)
+    }
+
+    public var selectedOption: FundingOption? {
+        let options = fundingOptions
+        return options.first { $0.id == selectedOptionId && $0.enabled } ?? FundingOption.preferred(options, wallet: wallet)
+    }
+
+    /// Тихо подгружает кошелёк, если смену ещё не оплатили и на сервере включены карты или пополнение.
+    public func loadWallet() async {
+        guard walletMeta.cards || walletMeta.topups, funding?.status == .unfunded else { return }
+        wallet = try? await api.wallet()
     }
 
     /// Через сколько часов после конца смены оплата уходит исполнителю без подтверждения.
@@ -197,6 +250,7 @@ public final class RosterModel {
         guard let (detail, roster) = loaded else { return }
         shift = detail.shift
         entries = roster
+        if wallet == nil { await loadWallet() }
     }
 
     public func confirm(_ entry: RosterEntry) async {
@@ -231,18 +285,51 @@ public final class RosterModel {
         return true
     }
 
-    /// Создаёт оплату смены. Ссылку на страницу оплаты экран откроет в браузере.
+    /// Создаёт оплату смены выбранным способом. Ссылку на страницу оплаты экран откроет в браузере.
     public func startFunding() async {
+        await startFunding(with: selectedOption)
+    }
+
+    public func startFunding(with option: FundingOption?) async {
         guard !isFunding else { return }
         isFunding = true
         defer { isFunding = false }
-        guard let state = await attempt({ try await api.startFunding(shiftId: shift.id) },
+        let source = option?.source ?? .checkout
+        guard let state = await attempt({ try await api.startFunding(shiftId: shift.id, source: source, methodId: option?.methodId) },
                                         onError: { notice = .error($0) }) else { return }
         apply(state)
         switch state.funding.status {
-        case .pending: paymentURL = state.funding.confirmationUrl.flatMap { URL(string: $0) }
-        case .funded: notice = Notice("Смена оплачена — теперь её видят исполнители.")
+        case .pending:
+            openPayment(state.funding.confirmationUrl)
+        case .funded:
+            switch source {
+            case .balance: notice = Notice("Оплачено с баланса компании — смену видят исполнители.")
+            case .card:
+                let card = option?.title ?? ""
+                notice = Notice(card.isEmpty ? "Оплачено картой — смену видят исполнители." : "Оплачено картой \(card) — смену видят исполнители.")
+            case .checkout: notice = Notice("Смена оплачена — теперь её видят исполнители.")
+            }
+            wallet = nil
         case .unfunded, .settled: break
+        }
+    }
+
+    /// Вернуться на страницу оплаты, начатой раньше (её ссылка уже есть в статусе).
+    public func continuePayment() async {
+        if funding?.status == .pending, let url = funding?.confirmationUrl {
+            openPayment(url)
+        } else {
+            await startFunding(with: fundingOptions.first)
+        }
+    }
+
+    private func openPayment(_ link: String?) {
+        // Открываем только страницу платёжного партнёра: ссылка с сервера не должна вести куда угодно.
+        let url = link.flatMap { URL(string: $0) }
+        if SafeLinks.isPaymentURL(url, allowAnyHTTPSHost: SafeLinks.allowsTestPaymentHosts) {
+            paymentURL = url
+        } else {
+            notice = Notice("Сервер вернул некорректную ссылку на оплату. Обратитесь в поддержку.", style: .error)
         }
     }
 

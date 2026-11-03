@@ -20,21 +20,48 @@ extension DemoAPI {
         return FundingState(funding: funding(of: stored) ?? Funding(), shift: ownerView(stored))
     }
 
-    public func startFunding(shiftId: Int) async throws -> FundingState {
+    public func startFunding(shiftId: Int, source: FundingSource, methodId: Int?) async throws -> FundingState {
         try await pause()
         var stored = try requireOwnShift(shiftId)
         guard escrowRules.enabled else { throw Self.error(409, "conflict", "Оплата смен через приложение не подключена.") }
+        guard !stored.shift.isFunded else { throw Self.error(409, "conflict", "Смена уже оплачена.") }
         guard stored.shift.status == .open else {
             throw Self.error(409, "conflict", "Смена отменена или закрыта — оплата не нужна.")
         }
         guard clock() < stored.shift.startsAt else {
             throw Self.error(409, "conflict", "Смена уже началась — оплатить её нельзя.")
         }
-        if !stored.shift.isFunded {
-            stored.shift.funded = true
-            stored.paidAt = clock()
-            shifts[shiftId] = stored
+        let total = funding(of: stored)?.total ?? 0
+        var methodTitle = "Карта"
+        switch source {
+        case .card:
+            guard let methodId else {
+                throw Self.error(422, "validation_failed", "Выберите карту.", details: [FieldError(field: "method_id", message: "Выберите карту.")])
+            }
+            guard let card = store.wallet.methods[methodId], card.purpose == .payment, card.isActive else {
+                throw Self.error(404, "not_found", "Карта не найдена.")
+            }
+            methodTitle = card.title
+        case .balance:
+            let available = store.wallet.balanceAvailable
+            guard available >= total else {
+                throw Self.error(409, "conflict", "На балансе недостаточно денег: нужно \(total) ₽, доступно \(available) ₽. "
+                                 + "Пополните баланс по счёту или оплатите картой.")
+            }
+            store.wallet.balanceAvailable -= total
+            store.wallet.balanceLedger.append(WalletTransaction(
+                id: "funding-\(shiftId)", kind: .shiftPayment, title: "Оплата смены №\(shiftId) «\(stored.shift.title)»", amount: -total,
+                status: .held, statusTitle: "В резерве", at: clock(), shiftId: shiftId, methodTitle: DemoWallet.balanceTitle))
+            methodTitle = DemoWallet.balanceTitle
+        case .checkout:
+            break
         }
+        // В демо оплата проходит сразу — без страницы платёжного партнёра.
+        stored.shift.funded = true
+        stored.paidAt = clock()
+        stored.source = source
+        stored.methodTitle = methodTitle
+        shifts[shiftId] = stored
         return FundingState(funding: funding(of: stored) ?? Funding(), shift: ownerView(stored))
     }
 
@@ -133,7 +160,12 @@ extension DemoAPI {
         guard rules.enabled else { return nil }
         let shift = stored.shift
         let amount = shift.pay * shift.slots
-        let fee = Int((Double(amount * rules.feePct) / 100).rounded())
+        // С тарифами — расшифровка цены: комиссия новой пары (или команды), опции и НДС, как на сервере.
+        let breakdown: PriceBreakdown? = pricing.enabled
+            ? Pricing.quote(pay: shift.pay, slots: shift.slots, guarantee: shift.hasGuarantee, urgent: shift.isUrgent,
+                            insurance: shift.hasInsurance, teamOnly: shift.teamOnly, rates: pricingRates())
+            : nil
+        let fee = breakdown?.fee ?? Int((Double(amount * rules.feePct) / 100).rounded())
         let records = bookings.values.filter { $0.record.shiftId == shift.id }
         let finished = shift.status == .cancelled || (
             shift.endsAt <= clock() && !records.contains { $0.record.status.isActive }
@@ -143,7 +175,8 @@ extension DemoAPI {
         let status: FundingStatus = settled ? .settled : shift.isFunded ? .funded : .unfunded
         return Funding(required: rules.required, status: status, amount: amount, fee: fee, total: amount + fee,
                        paidAt: shift.isFunded ? stored.paidAt ?? shift.startsAt.addingTimeInterval(-2 * 86_400) : nil,
-                       refundedAmount: settled ? max(0, amount + fee - spent) : nil)
+                       refundedAmount: settled ? max(0, amount + fee - spent) : nil,
+                       source: shift.isFunded ? stored.source : nil, breakdown: breakdown)
     }
 
     func dispute(forBooking bookingId: Int) -> Dispute? {
@@ -210,14 +243,15 @@ extension DemoAPI {
         executePayout(id)
     }
 
-    /// Автоматическая выплата: в демо проходит сразу, если исполнитель указал банк.
+    /// Автоматическая выплата: в демо проходит сразу, если у исполнителя есть способ выплаты (или указан банк).
     func executePayout(_ id: Int) {
         guard var entry = payouts[id], entry.payout.status == .pending,
               let bookingId = entry.bookingId, let booking = bookings[bookingId],
               let shift = shifts[booking.record.shiftId]?.shift,
               escrowRules.enabled, shift.isFunded else { return }
         let bank = allPeople().first { $0.id == entry.workerId }?.profile.payoutBank ?? ""
-        if bank.trimmingCharacters(in: .whitespaces).isEmpty {
+        let hasMethod = entry.workerId == Self.userId && store.wallet.hasActive(.payout)
+        if bank.trimmingCharacters(in: .whitespaces).isEmpty && !hasMethod {
             entry.payout.error = DemoStore.noBank
         } else {
             entry.payout.status = .paid

@@ -190,6 +190,17 @@ enum DemoMeta {
     "comment_min": 10,
     "comment_max": 1000
   },
+  "auth": {
+    "methods": [
+      "telegram",
+      "email",
+      "phone",
+      "yandex",
+      "vk"
+    ],
+    "otp_length": 6,
+    "otp_resend_s": 60
+  },
   "dispute_reasons": {
     "worker": [
       {
@@ -223,6 +234,137 @@ enum DemoMeta {
         "title": "Другое"
       }
     ]
+  },
+  "tax": {
+    "forms": [
+      {
+        "code": "npd",
+        "title": "Самозанятый (НПД)"
+      },
+      {
+        "code": "ip",
+        "title": "Индивидуальный предприниматель"
+      }
+    ],
+    "my_tax_url": "https://npd.nalog.ru/app/",
+    "how_to_register": "Оформите статус самозанятого в приложении «Мой налог» — это бесплатно и занимает 5–10 минут."
+  },
+  "company": {
+    "lookup_enabled": true,
+    "legal_forms": [
+      {
+        "code": "ooo",
+        "title": "Юрлицо (ООО, АО)"
+      },
+      {
+        "code": "ip",
+        "title": "Индивидуальный предприниматель"
+      }
+    ],
+    "signatory_bases": [
+      {
+        "code": "charter",
+        "title": "Устав",
+        "forms": [
+          "ooo"
+        ]
+      },
+      {
+        "code": "power_of_attorney",
+        "title": "Доверенность",
+        "forms": [
+          "ooo",
+          "ip"
+        ]
+      },
+      {
+        "code": "egrip",
+        "title": "Запись в ЕГРИП (ИП подписывает сам)",
+        "forms": [
+          "ip"
+        ]
+      }
+    ]
+  },
+  "wallet": {
+    "cards": true,
+    "topups": true,
+    "topup_min": 1000,
+    "sbp": true
+  },
+  "documents": {
+    "offer_version": "2026-11-01",
+    "offer_url": "/api/v1/legal/offer",
+    "offer_required": true
+  },
+  "support": {
+    "topics": [
+      {"code": "payment", "title": "Оплата и выплаты"},
+      {"code": "shift", "title": "Смена и запись"},
+      {"code": "documents", "title": "Документы"},
+      {"code": "account", "title": "Аккаунт и вход"},
+      {"code": "other", "title": "Другое"}
+    ],
+    "message_min": 10,
+    "message_max": 2000,
+    "contact": "help@nasmenu.ru"
+  },
+  "push": {"ios": false, "android": false},
+  "pricing": {
+    "mode": "tariffs",
+    "vat_pct": 22.0,
+    "new_pair_shifts": 3,
+    "free_hire_hours": 300,
+    "period_days": 30,
+    "tariffs": [
+      {
+        "code": "start",
+        "title": "Старт",
+        "monthly": 0,
+        "per_point": false,
+        "max_points": 1,
+        "new_pct": 15,
+        "team_pct": 6,
+        "guarantee_pct": 5,
+        "guarantee_included": false,
+        "hire_fee": 15000,
+        "audience": "Разовые смены"
+      },
+      {
+        "code": "business",
+        "title": "Бизнес",
+        "monthly": 4900,
+        "per_point": true,
+        "max_points": 20,
+        "new_pct": 12,
+        "team_pct": 3,
+        "guarantee_pct": 3,
+        "guarantee_included": false,
+        "hire_fee": 10000,
+        "audience": "От ~55 смен в месяц"
+      },
+      {
+        "code": "network",
+        "title": "Сеть",
+        "monthly": 14900,
+        "per_point": false,
+        "max_points": 5,
+        "new_pct": 10,
+        "team_pct": 2,
+        "guarantee_pct": 0,
+        "guarantee_included": true,
+        "hire_fee": 0,
+        "audience": "Сети и склады, до 5 точек"
+      }
+    ],
+    "extras": {
+      "instant_payout_pct": 1,
+      "urgent_fee": 199,
+      "insurance_fee": 29
+    },
+    "payout_delay_h": 24,
+    "early_access_min": 15,
+    "contacts_before_h": 2
   }
 }
 """#

@@ -15,8 +15,8 @@ struct RosterView: View {
     private let onChange: (Shift) -> Void
 
     init(api: any SmenaAPI, shift: Shift, rules: Rules, escrow: EscrowRules = EscrowRules(),
-         onChange: @escaping (Shift) -> Void) {
-        _model = State(initialValue: RosterModel(api: api, shift: shift, rules: rules, escrow: escrow))
+         walletMeta: WalletMeta = WalletMeta(), onChange: @escaping (Shift) -> Void) {
+        _model = State(initialValue: RosterModel(api: api, shift: shift, rules: rules, escrow: escrow, walletMeta: walletMeta))
         self.onChange = onChange
     }
 
@@ -57,6 +57,10 @@ struct RosterView: View {
             // Страница оплаты платёжного партнёра открывается в Safari; статус проверим по возвращении.
             guard let url = model.paymentURL else { return }
             model.paymentURL = nil
+            guard SafeLinks.isPaymentURL(url, allowAnyHTTPSHost: SafeLinks.allowsTestPaymentHosts) else {
+                model.notice = Notice("Сервер вернул некорректную ссылку на оплату.", style: .error)
+                return
+            }
             openURL(url)
         }
         .onChange(of: scenePhase) { _, phase in
@@ -94,7 +98,11 @@ struct RosterView: View {
         if let funding = model.funding {
             FundingCard(funding: funding, shift: model.shift, canPay: model.canPay, isBusy: model.isFunding,
                         autoReleaseH: model.autoReleaseH,
+                        options: funding.status == .unfunded ? model.fundingOptions : [],
+                        selected: model.selectedOption,
+                        select: { model.selectedOptionId = $0.id },
                         pay: { await model.startFunding() },
+                        resume: { await model.continuePayment() },
                         check: { await model.refreshFunding(attempts: 1) })
         }
     }
@@ -184,6 +192,9 @@ private struct RosterEntryCard: View {
                 Spacer(minLength: 0)
                 StatusBadge(entry.status, roster: true)
             }
+            if entry.worker.level == .reliable {
+                StatusBadge(title: "Надёжный", tone: .positive)
+            }
             if entry.checkinAt != nil || entry.checkoutAt != nil {
                 TickRow(title: "Пришёл", value: entry.checkinAt.map(Format.time), done: entry.checkinAt != nil)
                 TickRow(title: "Ушёл", value: entry.checkoutAt.map(Format.time), done: entry.checkoutAt != nil)
@@ -232,6 +243,11 @@ private struct RosterEntryCard: View {
                     }
                     .buttonStyle(.smena(.outline, compact: true))
                     .accessibilityLabel("Позвонить \(entry.worker.name)")
+                } else if entry.worker.isPhoneHidden {
+                    Text(BusinessText.contactsHidden)
+                        .font(.smena(.caption))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .disabled(isBusy)
@@ -247,7 +263,13 @@ private struct FundingCard: View {
     let canPay: Bool
     let isBusy: Bool
     let autoReleaseH: Int
+    /// Чем оплатить: страница оплаты, сохранённые карты, баланс. Один вариант — выбор не показываем.
+    let options: [FundingOption]
+    let selected: FundingOption?
+    let select: (FundingOption) -> Void
     let pay: @MainActor () async -> Void
+    /// Вернуться на страницу уже созданной оплаты.
+    let resume: @MainActor () async -> Void
     let check: @MainActor () async -> Void
 
     var body: some View {
@@ -266,6 +288,17 @@ private struct FundingCard: View {
                 .font(.smena(.caption))
                 .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
+            if let b = funding.breakdown, b.fee > 0 {
+                LeaderRow("Комиссия \(BusinessText.percent(b.commissionPct))", value: Format.money(b.commission),
+                          systemImage: "percent")
+                if b.guarantee > 0 { LeaderRow("Гарантия выхода", value: Format.money(b.guarantee), systemImage: "shield") }
+                if b.urgent > 0 { LeaderRow("Срочно", value: Format.money(b.urgent), systemImage: "bolt") }
+                if b.insurance > 0 { LeaderRow("Страховка", value: Format.money(b.insurance), systemImage: "cross.case") }
+                if b.vat > 0 { LeaderRow("НДС", value: Format.money(b.vat)) }
+            }
+            if let charged = funding.feeCharged {
+                LeaderRow("Услуги по факту", value: Format.money(charged), systemImage: "checkmark.circle")
+            }
             if funding.status == .funded {
                 Text("Подтвердите смену — оплата сразу уйдёт исполнителю по СБП. Без подтверждения она уйдёт автоматически "
                      + "через \(Format.count(autoReleaseH, "час", "часа", "часов")) после окончания смены.")
@@ -274,12 +307,24 @@ private struct FundingCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if canPay {
-                AsyncButton(action: pay) {
-                    Label(EscrowText.payButton(funding), systemImage: "creditcard.fill")
+                if options.count > 1 {
+                    optionPicker
                 }
-                .buttonStyle(.smena(.pink))
-                .disabled(isBusy)
-                .accessibilityIdentifier("roster.pay")
+                if funding.status == .pending {
+                    AsyncButton(action: resume) {
+                        Label("Продолжить оплату", systemImage: "creditcard.fill")
+                    }
+                    .buttonStyle(.smena(.pink))
+                    .disabled(isBusy)
+                    .accessibilityIdentifier("roster.pay")
+                } else {
+                    AsyncButton(action: pay) {
+                        Label(EscrowText.payButton(funding), systemImage: selected?.source == .balance ? "banknote.fill" : "creditcard.fill")
+                    }
+                    .buttonStyle(.smena(.pink))
+                    .disabled(isBusy || selected?.enabled == false)
+                    .accessibilityIdentifier("roster.pay")
+                }
                 if funding.status == .pending {
                     AsyncButton(action: check) {
                         Text("Я оплатил — проверить")
@@ -295,5 +340,43 @@ private struct FundingCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("roster.funding")
+    }
+
+    private var optionPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Чем оплатить")
+                .font(.smena(.captionBold))
+                .textCase(.uppercase)
+                .tracking(0.4)
+                .foregroundStyle(Theme.inkSoft)
+            ForEach(options) { option in
+                let isSelected = option.id == selected?.id
+                Button {
+                    select(option)
+                    Haptics.selection()
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option.title)
+                                .font(.smena(.body))
+                            Text(option.subtitle)
+                                .font(.smena(.caption))
+                                .foregroundStyle(option.enabled ? Theme.inkSoft : Theme.negative)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!option.enabled || isBusy)
+                .opacity(option.enabled ? 1 : 0.6)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("roster.option.\(option.id)")
+            }
+        }
     }
 }

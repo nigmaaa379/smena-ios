@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [develop, main]
+  # Проверка pull request до слияния (сборка, UI-тесты, отчёт в ci-screenshots)
+  pull_request:
   workflow_dispatch:
 
 permissions:

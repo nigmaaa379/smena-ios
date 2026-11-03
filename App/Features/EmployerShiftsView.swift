@@ -46,7 +46,8 @@ struct EmployerShiftsView: View {
             }
             .navigationDestination(for: Shift.self) { shift in
                 RosterView(api: app.api, shift: shift, rules: app.rules,
-                           escrow: app.meta?.escrowRules ?? EscrowRules()) { updated in
+                           escrow: app.meta?.escrowRules ?? EscrowRules(),
+                           walletMeta: app.meta?.walletMeta ?? WalletMeta()) { updated in
                     model.replace(updated)
                 }
             }
@@ -58,7 +59,7 @@ struct EmployerShiftsView: View {
             path.append(shift)
         }) {
             if let meta = app.meta {
-                ShiftFormView(api: app.api, meta: meta, city: app.profile?.city ?? "") { shift in
+                ShiftFormView(api: app.api, meta: meta, city: app.profile?.city ?? "", tariff: app.profile?.tariff) { shift in
                     model.insert(shift)
                     if let funding = shift.funding, funding.status == .unfunded {
                         app.notice = Notice("Смена создана. Оплатите её — после оплаты исполнители увидят смену в ленте.",
@@ -139,6 +140,7 @@ struct EmployerShiftCard: View {
                 Spacer(minLength: 0)
                 ShiftStatusBadge(shift: shift, now: now)
             }
+            ShiftBadges(shift: shift)
             DashedDivider()
             LeaderRow("Записались", value: "\(shift.booked) из\(Format.nbsp)\(shift.slots)", systemImage: "person.2")
             LeaderRow("Оплата", value: Format.money(shift.pay), systemImage: "rublesign")

@@ -26,7 +26,7 @@ struct IntegrationTests {
                 try await Task.sleep(for: .milliseconds(200))
             }
         }
-        #expect(token?.telegramId == telegramId)
+        #expect((token?.userId ?? token?.telegramId) == telegramId)
         return api
     }
 

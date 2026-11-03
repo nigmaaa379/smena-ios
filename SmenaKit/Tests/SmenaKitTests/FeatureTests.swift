@@ -145,13 +145,26 @@ struct RegistrationTests {
     @Test func employerRegistersWithCompanyINN() async throws {
         let form = RegistrationModel(api: DemoAPI(signedIn: true), meta: meta, now: { Make.now })
         form.role = .employer
-        form.companyName = "ООО «Ромашка»"
+        #expect(await form.submit() == nil)
+        #expect(form.company.issues["company.inn"] != nil && form.issues["consent"] != nil)
+        let company = form.company
+        company.inn = "7707083893"
+        #expect(company.innReadyForLookup)
+        await company.findByINN()
+        #expect(company.fullName.contains("Демо 893") && company.signatoryName == "Петров Пётр Петрович")
+        #expect(company.lookupNote?.contains("ЕГРЮЛ") == true && !company.innReadyForLookup)
+        company.bik = "044525225"
+        await company.findBank()
+        #expect(company.bankName == "ПАО Сбербанк" && company.corrAccount == "30101810400000000225")
+        company.account = Validation.withAccountKey(bik: "044525225", account: "40702810000000012345")
+        company.docEmail = "docs@example.ru"
         form.contactName = "Ольга Ким"
         form.phone = "+7 978 765 43 21"
-        form.inn = "7707083893"
         form.consent = true
         let me = try #require(await form.submit())
-        #expect(me.profile?.displayName == "ООО «Ромашка»" && me.profile?.isEmployer == true)
+        #expect(me.profile?.isEmployer == true && me.profile?.displayName == "ООО «Демо 893»")
+        #expect(me.profile?.company?.inn == "7707083893" && me.profile?.company?.fromRegistry == true)
+        #expect(me.profile?.company?.signatoryName == "Петров Пётр Петрович" && me.profile?.fullName == "Ольга Ким")
     }
 
     @Test func serverFieldErrorsAppearNextToFields() async throws {
@@ -294,22 +307,6 @@ struct WorkerFeatureTests {
         await mine.rate(completed, score: 4)
         #expect(mine.notice?.style == .error)
     }
-
-    @Test func earningsAndPayoutBank() async throws {
-        let changed = ProfileBox()
-        let model = EarningsModel(api: api) { changed.me = $0 }
-        await model.load()
-        let earnings = try #require(model.earnings)
-        #expect(earnings.pending == 2400 && earnings.paid == 2600 && earnings.completed == 2)
-        #expect(earnings.payoutPhone == "+79781234567" && earnings.recent.count == 2)
-
-        model.bankDraft = "4276 1234 5678 9012"
-        #expect(await !model.saveBank())
-        #expect(model.bankIssue?.contains("номер карты") == true)
-        model.bankDraft = " Т-Банк "
-        #expect(await model.saveBank())
-        #expect(changed.me?.profile?.payoutBank == "Т-Банк" && model.earnings?.payoutBank == "Т-Банк")
-    }
 }
 
 /// Захват значения из `@MainActor`-замыкания в тесте.
@@ -432,6 +429,9 @@ struct AdminFeatureTests {
         model.userIdDraft = "abc"
         await model.setBlocked(true)
         #expect(model.notice?.style == .error)
+        model.userIdDraft = "7a3" // не «подчищаем» до 73 — это был бы другой пользователь
+        await model.setBlocked(true)
+        #expect(model.notice?.style == .error && model.userIdDraft == "7a3")
         model.userIdDraft = "73"
         await model.setBlocked(true)
         #expect(model.notice?.text.contains("заблокирован") == true && model.userIdDraft.isEmpty)

@@ -9,6 +9,10 @@ public final class AdminModel {
     public private(set) var payouts = PendingPayouts(items: [], count: 0, total: 0)
     /// Открытые споры: деньги по записи заморожены до решения.
     public private(set) var disputes: [AdminDispute] = []
+    /// Счета на пополнение баланса, которые ждут поступления денег.
+    public private(set) var topups: [Topup] = []
+    /// Сколько обращений в поддержку ждут ответа.
+    public private(set) var supportOpen = 0
     public private(set) var isLoading = false
     public private(set) var errorMessage: String?
     public private(set) var busyIds: Set<String> = []
@@ -37,6 +41,22 @@ public final class AdminModel {
         self.employers = employers
         self.payouts = payouts
         self.disputes = disputes.items
+        // Пополнение по счёту может быть выключено на сервере — панель грузится и без него.
+        topups = (try? await api.adminTopups()) ?? []
+        // Старый сервер без поддержки — карточка просто покажет ноль.
+        supportOpen = (try? await api.adminSupport(status: .open))?.open ?? 0
+    }
+
+    /// Зачислить пополнение: деньги по счёту пришли на номинальный счёт (сверено с выпиской).
+    @discardableResult
+    public func confirmTopup(_ topup: Topup, bankRef: String) async -> Bool {
+        let ref = bankRef.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let paid = await perform("topup-\(topup.id)", { try await self.api.confirmTopup(id: topup.id, bankRef: ref) }) else {
+            return false
+        }
+        topups.removeAll { $0.id == topup.id }
+        notice = Notice("Счёт \(paid.number): \(Format.money(paid.amount)) зачислено на баланс компании.")
+        return true
     }
 
     /// Решение спора: сколько из оплаты смены получает исполнитель, остальное вернётся работодателю.
@@ -76,7 +96,9 @@ public final class AdminModel {
 
     /// Блокировка по Telegram ID из поля ввода.
     public func setBlocked(_ blocked: Bool) async {
-        guard let id = Int64(userIdDraft.filter(\.isNumber)), id > 0 else {
+        // Посторонние символы — ошибка ввода, а не повод «подчистить» ID и заблокировать не того пользователя.
+        let raw = userIdDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, raw.allSatisfy({ $0.isASCII && $0.isNumber }), let id = Int64(raw), id > 0 else {
             notice = Notice("Введите Telegram ID пользователя (только цифры).", style: .error)
             return
         }
