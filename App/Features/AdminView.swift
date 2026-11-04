@@ -420,7 +420,7 @@ private struct ResolveDisputeSheet: View {
                 .padding(Theme.gutter)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Решение спора")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -469,7 +469,7 @@ private struct ConfirmTopupSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Зачисление")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

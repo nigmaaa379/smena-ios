@@ -431,7 +431,7 @@ private struct SbpSheet: View {
                 .padding(Theme.gutter)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Номер для СБП")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -520,7 +520,7 @@ private struct TopupSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Счёт \(topup.number)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
