@@ -18,23 +18,105 @@ extension EnvironmentValues {
     }
 }
 
-/// Фон экранов — синий «корпус» лендинга. Заголовок навигации компактный (inline):
-/// крупный заголовок iOS занимал полосу над контентом, а на iOS 26 оставался пустой синей полосой.
+/// Фон экранов — синий «корпус» лендинга. Шапка компактная, в цвет фона: заголовок брендовым капсом
+/// и двойная «чековая» линия под ним (крупный заголовок iOS 26 оставлял пустую синюю полосу).
 struct GroundBackground: ViewModifier {
+    var title: String?
+    @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
         content
             .environment(\.surface, .ground)
             .scrollContentBackground(.hidden)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if title != nil { HeaderRule() }
+            }
             .groundFill()
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.ground, for: .navigationBar)
+            .modifier(BrandBarTitle(title: title))
+            .toolbarBackground(barColor, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    /// Цвет панели фиксируется для текущей темы: из-за `.toolbarColorScheme(.dark)` динамический синий
+    /// брал тёмный вариант, и над экраном висела полоса темнее фона.
+    private var barColor: Color {
+        let style: UIUserInterfaceStyle = scheme == .dark ? .dark : .light
+        return Color(uiColor: Palette.ground.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)))
+    }
+}
+
+/// Заголовок в панели навигации: КАПС шрифтом лендинга вместо системного.
+/// `navigationTitle` остаётся — по нему работают кнопка «Назад», VoiceOver и UI-тесты.
+private struct BrandBarTitle: ViewModifier {
+    let title: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let title {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                content
+                    .navigationTitle(title)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) { BarTitle(text: title) }
+                            .sharedBackgroundVisibility(.hidden)
+                    }
+            } else {
+                content
+                    .navigationTitle(title)
+                    .toolbar { ToolbarItem(placement: .principal) { BarTitle(text: title) } }
+            }
+            #else
+            content
+                .navigationTitle(title)
+                .toolbar { ToolbarItem(placement: .principal) { BarTitle(text: title) } }
+            #endif
+        } else {
+            content
+        }
+    }
+}
+
+struct BarTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.custom(SmenaFace.condensedHeavy.rawValue, size: 20, relativeTo: .headline))
+            .textCase(.uppercase)
+            .tracking(0.4)
+            .foregroundStyle(Theme.onGround)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Двойная линия под шапкой: отделяет её от прокручиваемого содержимого, как обрез чека.
+struct HeaderRule: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            Rectangle().frame(height: 1.5)
+            Rectangle().frame(height: 1.5)
+        }
+        .foregroundStyle(Theme.onGround.opacity(0.45))
+        .padding(.horizontal, Theme.gutter)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
+        .background(Theme.ground)
+        .accessibilityHidden(true)
     }
 }
 
 extension View {
     func groundBackground() -> some View { modifier(GroundBackground()) }
+
+    /// Синий экран с брендовой шапкой.
+    func groundBackground(title: String) -> some View { modifier(GroundBackground(title: title)) }
 
     /// Синий фон без навигации (вход, регистрация, заставки).
     func groundFill() -> some View {
