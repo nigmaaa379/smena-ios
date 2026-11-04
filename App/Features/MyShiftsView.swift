@@ -30,8 +30,7 @@ struct MyShiftsView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await model.load() }
-            .groundBackground()
-            .navigationTitle("Мои смены")
+            .groundBackground(title: "Мои смены")
             .task(id: router.bookingsVersion) { await model.load() }
         }
         .noticeBanner($model.notice)
