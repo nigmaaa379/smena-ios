@@ -234,7 +234,7 @@ private struct TariffSheet: View {
                 .padding(Theme.gutter)
             }
             .foregroundStyle(Theme.ink)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Тариф «\(tariff.title)»")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -466,7 +466,7 @@ private struct HireSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .foregroundStyle(Theme.ink)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Перевод в штат")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

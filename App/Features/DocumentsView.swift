@@ -207,7 +207,7 @@ private struct DocumentSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("\(DocumentText.kind(doc)) № \(doc.number)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -315,7 +315,7 @@ struct OfferSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Оферта сервиса")
             .navigationBarTitleDisplayMode(.inline)
         }
