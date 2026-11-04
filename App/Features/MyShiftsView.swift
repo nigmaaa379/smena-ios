@@ -383,7 +383,7 @@ private struct CheckInCodeSheet: View {
             }
             .padding(Theme.gutter)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Код прихода")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -60,7 +60,7 @@ struct LaunchView: View {
                 .accessibilityLabel("Загрузка")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.ground.ignoresSafeArea())
+        .groundFill()
     }
 }
 
@@ -94,7 +94,7 @@ struct FailureView: View {
             .frame(maxWidth: .infinity)
         }
         .statusBarScrim()
-        .background(Theme.ground.ignoresSafeArea())
+        .groundFill()
         .demoRolePicker(isPresented: $showDemo)
         .sheet(isPresented: $showServer) { ServerSettingsSheet() }
     }

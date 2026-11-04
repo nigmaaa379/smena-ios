@@ -72,7 +72,7 @@ struct RegistrationView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .statusBarScrim()
-        .background(Theme.ground.ignoresSafeArea())
+        .groundFill()
         .sheet(isPresented: $showConsent) { ConsentSheet(text: model.meta.consentText) }
     }
 
@@ -208,7 +208,7 @@ private struct ConsentSheet: View {
                     .padding(Theme.gutter)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Согласие")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
