@@ -38,12 +38,12 @@ extension View {
 
     /// Синий фон без навигации (вход, регистрация, заставки).
     func groundFill() -> some View {
-        environment(\.surface, .ground).groundFill()
+        environment(\.surface, .ground).background(Theme.ground.ignoresSafeArea())
     }
 
     /// Бумажный фон листа: текст и подсказки внутри — тёмные.
     func paperFill() -> some View {
-        environment(\.surface, .paper).paperFill()
+        environment(\.surface, .paper).background(Theme.paper.ignoresSafeArea())
     }
 
     /// Синяя полоса под статус-баром: на экранах без навигационной панели прокручиваемый текст
