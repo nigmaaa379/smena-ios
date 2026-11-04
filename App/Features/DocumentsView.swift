@@ -45,8 +45,7 @@ struct DocumentsView: View {
             .padding(.bottom, 24)
         }
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle("Документы")
+        .groundBackground(title: "Документы")
         .task { if !model.loaded { await model.load() } }
         .noticeBanner($model.notice)
         .onChange(of: model.externalURL) {
