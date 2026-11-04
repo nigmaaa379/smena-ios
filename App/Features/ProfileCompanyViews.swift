@@ -149,7 +149,7 @@ private struct CompanySheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .foregroundStyle(Theme.ink)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Реквизиты")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

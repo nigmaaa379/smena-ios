@@ -32,7 +32,7 @@ struct LoginView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .statusBarScrim()
-        .background(Theme.ground.ignoresSafeArea())
+        .groundFill()
         .demoRolePicker(isPresented: $showDemo)
         .sheet(isPresented: $showServer) { ServerSettingsSheet() }
         .onDisappear { model.cancel() }
