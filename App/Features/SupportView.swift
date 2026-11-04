@@ -28,8 +28,7 @@ struct SupportView: View {
             .padding(.bottom, 24)
         }
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle(model.admin ? "Обращения" : "Поддержка")
+        .groundBackground(title: model.admin ? "Обращения" : "Поддержка")
         .task { if !model.loaded { await model.load() } }
         .onChange(of: app.pushCount) { Task { await model.load() } }
         .noticeBanner($model.notice)
@@ -231,8 +230,7 @@ struct SupportTicketView: View {
                 if let last = ticket?.thread.last?.id { withAnimation { proxy.scrollTo(last, anchor: .bottom) } }
             }
         }
-        .groundBackground()
-        .navigationTitle("Обращение № " + String(id))
+        .groundBackground(title: "Обращение № " + String(id))
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { if ticket != nil { composer } }
         .task { await model.open(id: id) }

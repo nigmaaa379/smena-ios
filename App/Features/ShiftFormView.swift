@@ -71,8 +71,7 @@ struct ShiftFormView: View {
                 .padding(.vertical, 12)
             }
             .scrollDismissesKeyboard(.interactively)
-            .groundBackground()
-            .navigationTitle("Новая смена")
+            .groundBackground(title: "Новая смена")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
