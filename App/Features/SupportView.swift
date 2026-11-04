@@ -301,6 +301,7 @@ struct SupportTicketView: View {
         }
         .padding(.horizontal, Theme.gutter)
         .padding(.vertical, 10)
+        .environment(\.surface, .paper)
         .background(Theme.paper.ignoresSafeArea(edges: .bottom))
     }
 }
@@ -404,7 +405,7 @@ private struct NewTicketSheet: View {
                 .padding(Theme.gutter)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Новое обращение")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
