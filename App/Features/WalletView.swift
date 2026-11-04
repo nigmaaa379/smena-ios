@@ -48,8 +48,7 @@ struct WalletView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await model.load() }
-            .groundBackground()
-            .navigationTitle("Кошелёк")
+            .groundBackground(title: "Кошелёк")
             .task { await model.load() }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {

@@ -41,8 +41,7 @@ struct AdminView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await model.load() }
-            .groundBackground()
-            .navigationTitle("Админ")
+            .groundBackground(title: "Админ")
             .task { await model.load() }
             .navigationDestination(isPresented: $showSupport) {
                 SupportView(api: api, admin: true)
