@@ -217,7 +217,7 @@ struct OtpSheet: View {
                 }
                 .padding(Theme.gutter)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -431,7 +431,7 @@ struct TelegramLinkSheet: View {
                 }
                 .padding(Theme.gutter)
             }
-            .background(Theme.ground.ignoresSafeArea())
+            .groundFill()
             .navigationTitle("Telegram")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

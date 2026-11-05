@@ -48,8 +48,7 @@ struct WalletView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await model.load() }
-            .groundBackground()
-            .navigationTitle("Кошелёк")
+            .groundBackground(title: "Кошелёк")
             .task { await model.load() }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -431,7 +430,7 @@ private struct SbpSheet: View {
                 .padding(Theme.gutter)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Номер для СБП")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -520,7 +519,7 @@ private struct TopupSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Счёт \(topup.number)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

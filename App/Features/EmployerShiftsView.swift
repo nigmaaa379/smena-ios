@@ -31,8 +31,7 @@ struct EmployerShiftsView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await model.load() }
-            .groundBackground()
-            .navigationTitle("Мои смены")
+            .groundBackground(title: "Мои смены")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

@@ -50,8 +50,7 @@ struct ProfileView: View {
                 .padding(.horizontal, Theme.gutter)
                 .padding(.bottom, 24)
             }
-            .groundBackground()
-            .navigationTitle("Профиль")
+            .groundBackground(title: "Профиль")
             .onAppear { syncFromProfile() }
             .onChange(of: app.profile) { syncFromProfile() }
             .navigationDestination(isPresented: $showDocuments) {

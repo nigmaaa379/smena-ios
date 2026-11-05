@@ -53,8 +53,7 @@ struct ShiftDetailView: View {
             .padding(.vertical, 12)
         }
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle("Смена")
+        .groundBackground(title: "Смена")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { actionBar }
         // Внизу закреплена кнопка записи — таб-бар здесь не нужен: больше места кнопке на крупном шрифте,

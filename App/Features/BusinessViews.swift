@@ -22,8 +22,7 @@ struct TariffsView: View {
             .padding(.bottom, 24)
         }
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle("Тариф")
+        .groundBackground(title: "Тариф")
         .task { if model.state == nil { await model.load() } }
         .noticeBanner($model.notice)
         .sheet(item: Binding(get: { model.pending }, set: { if $0 == nil { model.dismiss() } })) { tariff in
@@ -234,7 +233,7 @@ private struct TariffSheet: View {
                 .padding(Theme.gutter)
             }
             .foregroundStyle(Theme.ink)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Тариф «\(tariff.title)»")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -270,8 +269,7 @@ struct TeamView: View {
             .padding(.bottom, 24)
         }
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle("Своя команда")
+        .groundBackground(title: "Своя команда")
         .task { if model.team == nil { await model.load() } }
         .noticeBanner($model.notice)
         .confirmationDialog("Убрать из команды?", isPresented: Binding(get: { removeTarget != nil },
@@ -466,7 +464,7 @@ private struct HireSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .foregroundStyle(Theme.ink)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Перевод в штат")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -502,8 +500,7 @@ struct WorkerTeamsView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle("Уровень и команды")
+        .groundBackground(title: "Уровень и команды")
         .task { if !model.loaded { await model.load() } }
         .noticeBanner($model.notice)
         .confirmationDialog("Выйти из команды?", isPresented: Binding(get: { leaveTarget != nil },

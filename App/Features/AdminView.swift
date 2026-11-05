@@ -41,8 +41,7 @@ struct AdminView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await model.load() }
-            .groundBackground()
-            .navigationTitle("Админ")
+            .groundBackground(title: "Админ")
             .task { await model.load() }
             .navigationDestination(isPresented: $showSupport) {
                 SupportView(api: api, admin: true)
@@ -420,7 +419,7 @@ private struct ResolveDisputeSheet: View {
                 .padding(Theme.gutter)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Решение спора")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -469,7 +468,7 @@ private struct ConfirmTopupSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Зачисление")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

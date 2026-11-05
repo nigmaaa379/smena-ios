@@ -132,7 +132,7 @@ struct DisputeSheet: View {
                 .padding(Theme.gutter)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Спор по смене")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

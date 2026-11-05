@@ -16,14 +16,35 @@ concurrency:
 
 jobs:
   ios:
-    name: SmenaKit + сборка + UI-тесты
+    name: SmenaKit + сборка + UI-тесты${{ matrix.suffix }}
     runs-on: macos-15
     timeout-minutes: 50
+    # Основной прогон — Xcode по умолчанию на образе. Второй — самый новый Xcode (iOS 26, Liquid Glass):
+    # так выглядит приложение у тех, кто собирает свежим Xcode. Он не блокирует PR, скриншоты — в ci-screenshots-latest.
+    continue-on-error: ${{ matrix.latest }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - latest: false
+            suffix: ""
+            shots: ci-screenshots
+          - latest: true
+            suffix: " (новый Xcode)"
+            shots: ci-screenshots-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Самый новый Xcode
+        if: matrix.latest
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          latest=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          echo "Выбран $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+
       - name: Версии
-        run: xcodebuild -version && swift --version
+        run: xcodebuild -version && swift --version && xcrun simctl list runtimes
 
       - name: SmenaKit — модульные тесты
         id: kit
@@ -69,23 +90,23 @@ jobs:
         if: always()
         run: python3 scripts/ci/report.py
 
-      - name: Публикация в ветку ci-screenshots
+      - name: Публикация скриншотов в ветку ${{ matrix.shots }}
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd build/publish
-          git init -q -b ci-screenshots
+          git init -q -b ${{ matrix.shots }}
           git config user.name "smena-ci"
           git config user.email "smena-ci@users.noreply.github.com"
           git add -A
           git commit -qm "CI ${GITHUB_SHA::7}: kit=${{ steps.kit.outcome }} boot=${{ steps.boot.outcome }} ui=${{ steps.ui.outcome }}"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ${{ matrix.shots }}
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ui-tests-${{ github.sha }}
+          name: ui-tests-${{ matrix.shots }}-${{ github.sha }}
           path: |
             build/UITests.xcresult
             build/xcodebuild.log

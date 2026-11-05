@@ -25,8 +25,7 @@ struct FeedView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await model.refresh() }
-            .groundBackground()
-            .navigationTitle("Смены")
+            .groundBackground(title: "Смены")
             .toolbar {
                 if let meta = app.meta {
                     ToolbarItem(placement: .topBarTrailing) {

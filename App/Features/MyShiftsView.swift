@@ -30,8 +30,7 @@ struct MyShiftsView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await model.load() }
-            .groundBackground()
-            .navigationTitle("Мои смены")
+            .groundBackground(title: "Мои смены")
             .task(id: router.bookingsVersion) { await model.load() }
         }
         .noticeBanner($model.notice)
@@ -383,7 +382,7 @@ private struct CheckInCodeSheet: View {
             }
             .padding(Theme.gutter)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Код прихода")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

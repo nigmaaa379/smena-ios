@@ -38,7 +38,7 @@ struct ServerSettingsSheet: View {
                 }
                 .padding(Theme.gutter)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Сервер")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

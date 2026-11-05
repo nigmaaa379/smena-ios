@@ -47,8 +47,7 @@ struct RosterView: View {
             .padding(.vertical, 12)
         }
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle("Смена №\(model.shift.id)")
+        .groundBackground(title: "Смена №\(model.shift.id)")
         .navigationBarTitleDisplayMode(.inline)
         .noticeBanner($model.notice)
         .task { await model.load() }

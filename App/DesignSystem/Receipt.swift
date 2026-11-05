@@ -50,6 +50,7 @@ struct ReceiptCard<Content: View>: View {
         .padding(.top, 18 + (top ? Theme.tooth : 0))
         .padding(.bottom, 18 + (bottom ? Theme.tooth : 0))
         .foregroundStyle(Theme.ink)
+        .environment(\.surface, .paper)
         .background(Theme.paper, in: ZigzagEdges(top: top, bottom: bottom))
         .compositingGroup()
         .shadow(color: .black.opacity(0.22), radius: 18, y: 10)
@@ -67,6 +68,7 @@ struct PaperCard<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .foregroundStyle(Theme.ink)
+        .environment(\.surface, .paper)
         .background(Theme.paper, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }

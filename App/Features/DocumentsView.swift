@@ -45,8 +45,7 @@ struct DocumentsView: View {
             .padding(.bottom, 24)
         }
         .refreshable { await model.load() }
-        .groundBackground()
-        .navigationTitle("Документы")
+        .groundBackground(title: "Документы")
         .task { if !model.loaded { await model.load() } }
         .noticeBanner($model.notice)
         .onChange(of: model.externalURL) {
@@ -207,7 +206,7 @@ private struct DocumentSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("\(DocumentText.kind(doc)) № \(doc.number)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -315,7 +314,7 @@ struct OfferSheet: View {
                 .padding(Theme.gutter)
                 .foregroundStyle(Theme.ink)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle("Оферта сервиса")
             .navigationBarTitleDisplayMode(.inline)
         }

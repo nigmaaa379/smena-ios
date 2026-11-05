@@ -1,20 +1,132 @@
 import SmenaKit
 import SwiftUI
 
-/// Фон экранов — синий «корпус» лендинга.
+/// На каком фоне лежит элемент: синий «корпус» или бумага карточки/листа.
+/// Подсказки и сообщения сами выбирают цвет текста, чтобы не было тёмного текста на синем.
+enum Surface: Sendable {
+    case ground, paper
+}
+
+private struct SurfaceKey: EnvironmentKey {
+    static let defaultValue = Surface.paper
+}
+
+extension EnvironmentValues {
+    var surface: Surface {
+        get { self[SurfaceKey.self] }
+        set { self[SurfaceKey.self] = newValue }
+    }
+}
+
+/// Фон экранов — синий «корпус» лендинга. Шапка компактная, в цвет фона: заголовок брендовым капсом
+/// и двойная «чековая» линия под ним (крупный заголовок iOS 26 оставлял пустую синюю полосу).
 struct GroundBackground: ViewModifier {
+    var title: String?
+    @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
         content
+            .environment(\.surface, .ground)
             .scrollContentBackground(.hidden)
-            .background(Theme.ground.ignoresSafeArea())
-            .toolbarBackground(Theme.ground, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if title != nil { HeaderRule() }
+            }
+            .groundFill()
+            .navigationBarTitleDisplayMode(.inline)
+            .modifier(BrandBarTitle(title: title))
+            .toolbarBackground(barColor, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    /// Цвет панели фиксируется для текущей темы: из-за `.toolbarColorScheme(.dark)` динамический синий
+    /// брал тёмный вариант, и над экраном висела полоса темнее фона.
+    private var barColor: Color {
+        let style: UIUserInterfaceStyle = scheme == .dark ? .dark : .light
+        return Color(uiColor: Palette.ground.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)))
+    }
+}
+
+/// Заголовок в панели навигации: КАПС шрифтом лендинга вместо системного.
+/// `navigationTitle` остаётся — по нему работают кнопка «Назад», VoiceOver и UI-тесты.
+private struct BrandBarTitle: ViewModifier {
+    let title: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let title {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                content
+                    .navigationTitle(title)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) { BarTitle(text: title) }
+                            .sharedBackgroundVisibility(.hidden)
+                    }
+            } else {
+                content
+                    .navigationTitle(title)
+                    .toolbar { ToolbarItem(placement: .principal) { BarTitle(text: title) } }
+            }
+            #else
+            content
+                .navigationTitle(title)
+                .toolbar { ToolbarItem(placement: .principal) { BarTitle(text: title) } }
+            #endif
+        } else {
+            content
+        }
+    }
+}
+
+struct BarTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.custom(SmenaFace.condensedHeavy.rawValue, size: 20, relativeTo: .headline))
+            .textCase(.uppercase)
+            .tracking(0.4)
+            .foregroundStyle(Theme.onGround)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Двойная линия под шапкой: отделяет её от прокручиваемого содержимого, как обрез чека.
+struct HeaderRule: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            Rectangle().frame(height: 1.5)
+            Rectangle().frame(height: 1.5)
+        }
+        .foregroundStyle(Theme.onGround.opacity(0.45))
+        .padding(.horizontal, Theme.gutter)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
+        .background(Theme.ground)
+        .accessibilityHidden(true)
     }
 }
 
 extension View {
     func groundBackground() -> some View { modifier(GroundBackground()) }
+
+    /// Синий экран с брендовой шапкой.
+    func groundBackground(title: String) -> some View { modifier(GroundBackground(title: title)) }
+
+    /// Синий фон без навигации (вход, регистрация, заставки).
+    func groundFill() -> some View {
+        environment(\.surface, .ground).background(Theme.ground.ignoresSafeArea())
+    }
+
+    /// Бумажный фон листа: текст и подсказки внутри — тёмные.
+    func paperFill() -> some View {
+        environment(\.surface, .paper).background(Theme.paper.ignoresSafeArea())
+    }
 
     /// Синяя полоса под статус-баром: на экранах без навигационной панели прокручиваемый текст
     /// не заезжает под часы и индикаторы.
@@ -390,6 +502,7 @@ struct InfoNote: View {
     let text: String
     var systemImage = "info.circle.fill"
     var tone: StatusTone = .neutral
+    @Environment(\.surface) private var surface
 
     var body: some View {
         Label {
@@ -400,24 +513,34 @@ struct InfoNote: View {
                 .foregroundStyle(iconColor)
         }
         .font(.smena(.callout))
-        .foregroundStyle(Theme.ink)
+        .foregroundStyle(textColor)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
+    /// На синем — светлый текст на полупрозрачной подложке; на бумаге — чернила. Розовая подсказка — всегда тёмный текст.
+    private var onGround: Bool { surface == .ground && tone != .accent }
+
+    private var textColor: Color {
+        if tone == .accent { return Theme.markerInk }
+        return onGround ? Theme.onGround : Theme.ink
+    }
+
     private var iconColor: Color {
+        if onGround { return tone == .neutral ? Theme.onGroundDim : Theme.onGround }
         switch tone {
-        case .accent: Theme.markerInk
-        case .positive: Theme.positive
-        case .neutral: Theme.inkSoft
-        case .negative: Theme.negative
+        case .accent: return Theme.markerInk
+        case .positive: return Theme.positive
+        case .neutral: return Theme.inkSoft
+        case .negative: return Theme.negative
         }
     }
 
     private var background: Color {
-        tone == .accent ? Theme.pinkSoft : Theme.ink.opacity(0.06)
+        if tone == .accent { return Theme.pinkSoft }
+        return onGround ? Theme.onGround.opacity(0.14) : Theme.ink.opacity(0.06)
     }
 }
 
@@ -450,7 +573,7 @@ struct RateSheet: View {
             }
             .padding(Theme.gutter)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Theme.paper.ignoresSafeArea())
+            .paperFill()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
